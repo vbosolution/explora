@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><title>Explora</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header id="tabbar" data-tauri-drag-region><div id="tabs"></div><button id="newtab" title="Tab mới (⌘T)"></button><div class="grow" data-tauri-drag-region></div></header>
+<nav id="navbar">
+  <button data-cmd="back" title="Quay lại (⌥←)"></button>
+  <button data-cmd="forward" title="Tiến (⌥→)"></button>
+  <button data-cmd="up" title="Lên thư mục cha (⌥↑ hoặc ⌘↑)"></button>
+  <button data-cmd="refresh" title="Làm mới (F5 hoặc ⌘R)"></button>
+  <div id="addr"><div id="crumbs"></div><input id="path" hidden spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Đường dẫn"><button id="star"></button></div>
+  <label id="searchbox"><span id="sico"></span><input id="q" placeholder="Tìm kiếm" spellcheck="false" autocomplete="off" aria-label="Tìm kiếm"><button id="qx" title="Xóa tìm kiếm" hidden></button></label>
+</nav>
+<div id="cmdbar">
+  <button data-menu="new" class="wide"></button><i></i>
+  <button data-cmd="cut" title="Cắt (⌘X)"></button>
+  <button data-cmd="copy" title="Sao chép (⌘C)"></button>
+  <button data-cmd="paste" title="Dán (⌘V)"></button>
+  <button data-cmd="rename" title="Đổi tên (F2)"></button>
+  <button data-cmd="trash" title="Đưa vào Thùng rác (Delete)"></button><i></i>
+  <button data-menu="sort" class="wide"></button>
+  <button data-menu="view" class="wide"></button>
+</div>
+<main>
+  <aside id="side"></aside><div id="split"></div>
+  <section id="pane">
+    <div id="head"></div>
+    <div id="content" tabindex="0"><div id="canvas"></div></div>
+  </section>
+</main>
+<footer><span id="count"></span><span id="selinfo"></span><div class="grow"></div>
+  <button data-cmd="v-details" title="Chi tiết"></button><button data-cmd="v-large" title="Biểu tượng lớn"></button></footer>
+<div id="jobs"></div><div id="toast" role="status"></div>
+<script src="icons.js"></script><script src="app.js"></script>
+</body></html>
