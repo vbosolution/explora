@@ -47,6 +47,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Explora-macOS
-      - run: gh release create "$GITHUB_REF_NAME" Explora-macOS.zip --repo "$GITHUB_REPOSITORY" --title "Explora $GITHUB_REF_NAME" --generate-notes
+      - name: Attach the app to the release
+        run: |
+          # The release may already exist if it was published from the GitHub website.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Explora $TAG" --generate-notes
+          gh release upload "$TAG" Explora-macOS.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
