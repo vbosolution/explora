@@ -30,9 +30,9 @@ add('slide', 'ppt pptx key odp'); add('zip', 'zip rar 7z gz tar tgz xz bz2 dmg i
 add('code', 'rb js mjs ts tsx jsx html htm css json rs py c h cpp hpp swift go java sh zsh command yml yaml toml xml sql php lua');
 add('three', 'skp dwg dxf dae obj stl 3ds fbx glb gltf step stp ifc blend skb');
 const LOOK = {
-  image: ['#0f8b8d', 'Hình ảnh'], audio: ['#b5479b', 'Âm thanh'], video: ['#6a4bc4', 'Video'], pdf: ['#c8362c', 'Tài liệu'],
-  doc: ['#2b66c4', 'Văn bản'], sheet: ['#1f7a45', 'Bảng tính'], slide: ['#c9571c', 'Trình chiếu'], zip: ['#8a6a1f', 'File nén'],
-  code: ['#4a5a70', 'Mã nguồn'], three: ['#b03a48', 'Mô hình 3D'],
+  image: ['#0f8b8d', 'Hình ảnh', 'image'], audio: ['#b5479b', 'Âm thanh', 'audio'], video: ['#6a4bc4', 'Video', 'video'], pdf: ['#c8362c', 'Tài liệu', 'document'],
+  doc: ['#2b66c4', 'Văn bản', 'document'], sheet: ['#1f7a45', 'Bảng tính', 'spreadsheet'], slide: ['#c9571c', 'Trình chiếu', 'presentation'], zip: ['#8a6a1f', 'File nén', 'archive'],
+  code: ['#4a5a70', 'Mã nguồn', 'source file'], three: ['#b03a48', 'Mô hình 3D', '3D model'],
 };
 const extOf = n => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
 const FOLDER = '<svg class="fi" viewBox="0 0 48 48" aria-hidden="true"><path fill="#d9961f" d="M4 12a4 4 0 0 1 4-4h11l5 5h16a4 4 0 0 1 4 4v8H4z"/><path fill="#ffd269" d="M4 20a4 4 0 0 1 4-4h32a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path fill="#f3b63f" d="M4 34v2a4 4 0 0 0 4 4h32a4 4 0 0 0 4-4v-2z"/></svg>';
@@ -46,9 +46,10 @@ function fileIcon(e) {
     (tag ? `<rect x="5" y="25" width="34" height="14" rx="3" fill="${c}"/><text x="22" y="35.500" text-anchor="middle" font-size="${tag.length > 3 ? 10 : 11.5}" font-weight="700" fill="#fff">${esc(tag)}</text>` : '<path stroke="#aeb6c0" stroke-width="2" d="M15 22h17M15 28h17M15 34h11"/>') + '</svg>';
 }
 function kindName(e) {
-  if (e.is_package) return extOf(e.name) === 'app' ? 'Ứng dụng' : 'Gói ' + extOf(e.name).toUpperCase();
-  if (e.is_dir) return e.is_symlink ? 'Lối tắt thư mục' : 'Thư mục';
+  if (e.is_package) return extOf(e.name) === 'app' ? _('Ứng dụng') : _('Gói {0}', extOf(e.name).toUpperCase());
+  if (e.is_dir) return e.is_symlink ? _('Lối tắt thư mục') : _('Thư mục');
   const x = extOf(e.name), k = LOOK[KIND[x]];
+  if (LANG === 'en') return (x ? x.toUpperCase() + ' ' : '') + (k ? k[2] : 'file');
   return (k ? k[1] : 'File') + (x ? ' ' + x.toUpperCase() : '');
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');

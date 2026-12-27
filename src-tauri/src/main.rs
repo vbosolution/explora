@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod fsops;
 
-use fsops::{msg, Entry, Outcome, Policy, Progress};
+use fsops::{msg, tr, Entry, Outcome, Policy, Progress};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::Write;
@@ -48,20 +48,25 @@ fn run(cmd: &str, args: &[&str]) -> Res<()> {
         return Ok(());
     }
     let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    Err(if err.is_empty() { format!("Lệnh {cmd} không thành công.") } else { err })
+    Err(if err.is_empty() { format!("{} {cmd}", tr("Lệnh không thành công:", "Command failed:")) } else { err })
+}
+
+#[tauri::command]
+fn set_lang(en: bool) {
+    fsops::set_english(en);
 }
 
 #[tauri::command]
 fn places() -> Vec<Place> {
     let h = home();
-    let mut v = vec![Place { id: "home".into(), name: "Trang chủ".into(), path: h.to_string_lossy().into() }];
+    let mut v = vec![Place { id: "home".into(), name: tr("Trang chủ", "Home").into(), path: h.to_string_lossy().into() }];
     for (id, name, dir) in [
-        ("desktop", "Màn hình nền", "Desktop"),
-        ("downloads", "Tải về", "Downloads"),
-        ("documents", "Tài liệu", "Documents"),
-        ("pictures", "Hình ảnh", "Pictures"),
-        ("music", "Nhạc", "Music"),
-        ("movies", "Phim", "Movies"),
+        ("desktop", tr("Màn hình nền", "Desktop"), "Desktop"),
+        ("downloads", tr("Tải về", "Downloads"), "Downloads"),
+        ("documents", tr("Tài liệu", "Documents"), "Documents"),
+        ("pictures", tr("Hình ảnh", "Pictures"), "Pictures"),
+        ("music", tr("Nhạc", "Music"), "Music"),
+        ("movies", tr("Phim", "Movies"), "Movies"),
     ] {
         let p = h.join(dir);
         if p.is_dir() {
@@ -69,7 +74,7 @@ fn places() -> Vec<Place> {
         }
     }
     if Path::new("/Applications").is_dir() {
-        v.push(Place { id: "apps".into(), name: "Ứng dụng".into(), path: "/Applications".into() });
+        v.push(Place { id: "apps".into(), name: tr("Ứng dụng", "Applications").into(), path: "/Applications".into() });
     }
     v
 }
@@ -91,7 +96,7 @@ fn disk(path: &str) -> (u64, u64) {
 
 #[tauri::command(async)]
 fn volumes() -> Vec<Volume> {
-    let mut root = if MAC { "Macintosh HD".to_string() } else { "Ổ hệ thống".to_string() };
+    let mut root = if MAC { "Macintosh HD".to_string() } else { tr("Ổ hệ thống", "System disk").to_string() };
     let mut out = vec![];
     if let Ok(rd) = std::fs::read_dir("/Volumes") {
         for d in rd.flatten() {
@@ -171,7 +176,7 @@ fn trash_paths(paths: Vec<PathBuf>) -> Outcome {
     let mut o = Outcome::default();
     for p in paths {
         if p == home() || p.parent().is_none() {
-            o.errors.push("Không thể xóa thư mục này.".into());
+            o.errors.push(tr("Không thể xóa thư mục này.", "This folder cannot be deleted.").into());
         } else if let Err(e) = fsops::trash_one(&p) {
             o.errors.push(format!("{}: {e}", p.file_name().unwrap_or_default().to_string_lossy()));
         }
@@ -266,7 +271,7 @@ fn terminal(dir: String) -> Res<()> {
 #[tauri::command(async)]
 fn eject(path: String) -> Res<()> {
     if Path::new(&path).parent() != Some(Path::new("/Volumes")) {
-        return Err("Không thể tháo ổ này.".into());
+        return Err(tr("Không thể tháo ổ này.", "This disk cannot be ejected.").into());
     }
     run("diskutil", &["eject", &path])
 }
@@ -301,7 +306,7 @@ fn open_special(what: String) -> Res<()> {
     match what.as_str() {
         "trash" => run("open", &[&home().join(".Trash").to_string_lossy()]),
         "privacy" => run("open", &["x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"]),
-        _ => Err("Không hỗ trợ.".into()),
+        _ => Err(tr("Không hỗ trợ.", "Not supported.").into()),
     }
 }
 
@@ -343,7 +348,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            places, volumes, list_dir, dir_stamp, resolve, create, rename, trash_paths, conflicts, transfer,
+            set_lang, places, volumes, list_dir, dir_stamp, resolve, create, rename, trash_paths, conflicts, transfer,
             cancel_job, search, cancel_search, total_size, open_path, reveal, terminal, eject, quick_look,
             copy_text, open_special
         ])

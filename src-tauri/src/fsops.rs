@@ -28,14 +28,24 @@ pub struct Entry {
     pub modified: Option<u64>,
 }
 
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+pub fn set_english(on: bool) {
+    ENGLISH.store(on, Ordering::Relaxed);
+}
+
+pub fn tr(vi: &'static str, en: &'static str) -> &'static str {
+    if ENGLISH.load(Ordering::Relaxed) { en } else { vi }
+}
+
 pub fn msg(e: &io::Error) -> String {
     match e.kind() {
         // Giao diện nhận ra tiền tố này để hướng dẫn cấp Full Disk Access.
-        io::ErrorKind::PermissionDenied => "[quyen] macOS không cho phép truy cập mục này.".into(),
-        io::ErrorKind::NotFound => "Không tìm thấy mục này. Có thể nó đã bị xóa hoặc di chuyển.".into(),
-        io::ErrorKind::AlreadyExists => "Đã có một mục trùng tên ở đây.".into(),
-        io::ErrorKind::StorageFull => "Ổ đĩa đã đầy.".into(),
-        io::ErrorKind::ReadOnlyFilesystem => "Ổ đĩa này chỉ cho đọc.".into(),
+        io::ErrorKind::PermissionDenied => tr("[quyen] macOS không cho phép truy cập mục này.", "[quyen] macOS did not allow access to this item.").into(),
+        io::ErrorKind::NotFound => tr("Không tìm thấy mục này. Có thể nó đã bị xóa hoặc di chuyển.", "Item not found. It may have been deleted or moved.").into(),
+        io::ErrorKind::AlreadyExists => tr("Đã có một mục trùng tên ở đây.", "An item with this name already exists here.").into(),
+        io::ErrorKind::StorageFull => tr("Ổ đĩa đã đầy.", "The disk is full.").into(),
+        io::ErrorKind::ReadOnlyFilesystem => tr("Ổ đĩa này chỉ cho đọc.", "This disk is read-only.").into(),
         _ => e.to_string(),
     }
 }
@@ -94,13 +104,13 @@ pub fn list(dir: &Path, hidden: bool) -> io::Result<Vec<Entry>> {
 
 pub fn valid_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name == "." || name == ".." {
-        return Err("Tên không được để trống.".into());
+        return Err(tr("Tên không được để trống.", "The name cannot be empty.").into());
     }
     if name.contains('/') || name.contains('\0') {
-        return Err("Tên không được chứa dấu /".into());
+        return Err(tr("Tên không được chứa dấu /", "The name cannot contain /").into());
     }
     if name.len() > 255 {
-        return Err("Tên quá dài.".into());
+        return Err(tr("Tên quá dài.", "The name is too long.").into());
     }
     Ok(())
 }
@@ -143,14 +153,14 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 pub fn rename(path: &Path, new: &str) -> Result<PathBuf, String> {
     valid_name(new)?;
-    let to = path.parent().ok_or("Không đổi tên được mục này.")?.join(new);
+    let to = path.parent().ok_or(tr("Không đổi tên được mục này.", "This item cannot be renamed."))?.join(new);
     if to == path {
         return Ok(to);
     }
     // APFS không phân biệt hoa thường: "a" -> "A" vẫn là cùng một file, phải cho phép.
     let case_only = path.file_name().is_some_and(|o| fold(&o.to_string_lossy(), true) == fold(new, true));
     if exists(&to) && !(case_only && same_file(path, &to)) {
-        return Err("Đã có một mục trùng tên ở đây.".into());
+        return Err(tr("Đã có một mục trùng tên ở đây.", "An item with this name already exists here.").into());
     }
     fs::rename(path, &to).map_err(|e| msg(&e))?;
     Ok(to)
@@ -165,7 +175,7 @@ pub fn trash_one(p: &Path) -> Result<(), String> {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
         ctx.set_delete_method(DeleteMethod::NsFileManager);
     }
-    ctx.delete(p).map_err(|e| format!("Không đưa vào Thùng rác được: {e}"))
+    ctx.delete(p).map_err(|e| format!("{}: {e}", tr("Không đưa vào Thùng rác được", "Could not move to Trash")))
 }
 
 #[derive(Default)]
@@ -182,7 +192,7 @@ impl Progress {
     }
 }
 
-const CANCEL: &str = "Đã hủy.";
+const CANCEL: &str = "cancelled";
 
 pub fn tree_size(p: &Path, cancel: &AtomicBool) -> (u64, u64) {
     let (mut bytes, mut count) = (0, 0);
@@ -228,7 +238,7 @@ fn copy_tree(src: &Path, dst: &Path, pr: &Progress) -> Result<(), String> {
         *pr.current.lock().unwrap() = None;
         r.map_err(at)?;
     } else {
-        return Err(format!("{}: loại file đặc biệt, không sao chép được.", src.display()));
+        return Err(format!("{}: {}", src.display(), tr("loại file đặc biệt, không sao chép được.", "special file, cannot be copied.")));
     }
     if !t.is_dir() {
         pr.done.fetch_add(m.len(), Ordering::Relaxed);
@@ -296,11 +306,11 @@ pub fn transfer(srcs: &[PathBuf], dest: &Path, mv: bool, policy: Policy, pr: &Pr
 }
 
 fn transfer_one(src: &Path, dest: &Path, mv: bool, policy: Policy, pr: &Progress) -> Result<Option<PathBuf>, String> {
-    let name = src.file_name().ok_or("Không thể sao chép ổ đĩa gốc.")?.to_string_lossy().into_owned();
+    let name = src.file_name().ok_or(tr("Không thể sao chép ổ đĩa gốc.", "The root disk cannot be copied."))?.to_string_lossy().into_owned();
     let sm = fs::symlink_metadata(src).map_err(|e| format!("{name}: {}", msg(&e)))?;
     let is_dir = sm.is_dir();
     if is_dir && canon(dest).starts_with(canon(src)) {
-        return Err(format!("{name}: không thể đặt một thư mục vào bên trong chính nó."));
+        return Err(format!("{name}: {}", tr("không thể đặt một thư mục vào bên trong chính nó.", "a folder cannot be placed inside itself.")));
     }
     let same = in_dir(src, dest);
     if same && mv {
@@ -340,7 +350,7 @@ fn transfer_one(src: &Path, dest: &Path, mv: bool, policy: Policy, pr: &Progress
         let back = if moved { fs::rename(&tmp, src) } else { remove_any(&tmp) };
         match back {
             Ok(()) => format!("{name}: {why}"),
-            Err(_) => format!("{name}: {why} Dữ liệu còn ở {}", tmp.display()),
+            Err(_) => format!("{name}: {why} {} {}", tr("Dữ liệu còn ở", "The data is still at"), tmp.display()),
         }
     };
     // Bản cũ vào Thùng rác chứ không bị ghi đè, để còn lấy lại được.
@@ -349,13 +359,13 @@ fn transfer_one(src: &Path, dest: &Path, mv: bool, policy: Policy, pr: &Progress
             return Err(undo(e));
         }
     } else if exists(&target) {
-        return Err(undo("vừa có mục trùng tên xuất hiện.".into()));
+        return Err(undo(tr("vừa có mục trùng tên xuất hiện.", "an item with the same name just appeared.").into()));
     }
     if let Err(e) = fs::rename(&tmp, &target) {
         return Err(undo(msg(&e)));
     }
     if mv && !moved {
-        remove_any(src).map_err(|e| format!("{name}: đã chép xong nhưng chưa xóa được bản gốc ({}).", msg(&e)))?;
+        remove_any(src).map_err(|e| format!("{name}: {} ({})", tr("đã chép xong nhưng chưa xóa được bản gốc", "copied, but the original could not be removed"), msg(&e)))?;
     }
     Ok(Some(target))
 }

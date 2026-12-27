@@ -1,16 +1,37 @@
 # Explora
 
-**A file manager for macOS that works the way Windows users expect.** Up button, address bar you can type in, real cut and paste, tabs, F2 to rename, Enter to open. Built with Rust and Tauri 2. The interface is currently in Vietnamese.
+**English** | [Tiếng Việt](README.vi.md)
 
-Trình quản lý file cho macOS, dành cho người quen dùng Windows và thấy Finder bất tiện: có nút lên thư mục cha, thanh địa chỉ gõ được, cắt/dán thật, tab, F2 đổi tên, Enter để mở.
+A file manager for macOS that works the way Windows users expect: a real Up button, an address bar you can type in, proper cut and paste, tabs, F2 to rename and Enter to open. Built with Rust and Tauri 2. The interface is in English and Vietnamese.
 
 ![Explora](docs/screenshot.png)
 
-*Ảnh chụp bản chạy thử trên Linux, trên Mac sẽ có ba nút cửa sổ ở góc trái. / Screenshot from a Linux test build.*
+*Screenshot from a Linux test build. On a Mac the window buttons sit at the top left.*
 
-## Quick start (English)
+## Features
 
-Requires Apple's Command Line Tools (`xcode-select --install`). The script offers to install Rust if it is missing.
+- Up button that goes all the way to a "This Mac" page listing your disks
+- Breadcrumb address bar; click it to type or paste a path
+- Favorites for folders, files and apps; drag to add or reorder
+- Tabs, folder tree, details view and large icons with image previews
+- Search that ignores accents unless you type them
+- Replacing a file moves the old one to the Trash instead of overwriting it
+- Right-click: open Terminal here, copy path, Quick Look, show in Finder
+
+## Install
+
+Built and used on an M1 Mac mini. Intel Macs are untested.
+
+### Download
+
+1. Get `Explora-macOS.zip` from [Releases](https://github.com/vbosolution/explora/releases/latest), unzip it and drag `Explora.app` to Applications.
+2. Open it. The app is not notarized by Apple, so macOS blocks it the first time. Choose **Done**, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+If you would rather not bypass that warning, build it yourself.
+
+### Build from source
+
+Needs Apple's Command Line Tools (`xcode-select --install`) and Rust. The script offers to install Rust if it is missing.
 
 ```bash
 git clone https://github.com/vbosolution/explora.git
@@ -18,70 +39,43 @@ cd explora
 bash build-mac.sh
 ```
 
-There is no prebuilt download yet. Built and used on an Apple silicon Mac mini (M1); Intel Macs are untested.
+### Folder access
 
-## Tính năng
+If a folder says access was not allowed, turn on Explora in **System Settings > Privacy & Security > Full Disk Access** and reopen the app. After installing a new version you may need to do this again.
 
-- Nút lên thư mục cha, đi được tới trang "Máy Mac này" liệt kê các ổ đĩa
-- Thanh địa chỉ dạng breadcrumb, bấm vào để gõ hoặc dán đường dẫn
-- Yêu thích: ghim thư mục, file, app; kéo thả để sắp xếp
-- Tab, cây thư mục, xem dạng chi tiết hoặc biểu tượng lớn
-- Tìm kiếm tiếng Việt không cần gõ dấu
-- Khi thay thế file trùng tên, bản cũ vào Thùng rác chứ không bị ghi đè
-- Menu chuột phải: mở Terminal tại đây, chép đường dẫn, xem nhanh, hiện trong Finder
+## Shortcuts
 
-## Cài đặt
+Most shortcuts accept both ⌘ and Ctrl.
 
-Đã build và chạy trên Mac mini M1. Máy Mac dùng chip Intel chưa được thử.
-
-1. Cài Xcode Command Line Tools: `xcode-select --install`
-2. Rust: chưa có thì script sẽ hỏi để cài; đã có thì nên chạy `rustup update` trước
-3. Tải mã nguồn về rồi build:
-
-   ```bash
-   git clone https://github.com/vbosolution/explora.git
-   cd explora
-   bash build-mac.sh
-   ```
-
-Nếu bị báo không có quyền ở một thư mục: System Settings > Privacy & Security > Full Disk Access,
-bật Explora rồi mở lại app. App được ký ad-hoc, nên sau mỗi lần build lại có thể phải bật lại quyền này.
-
-## Phím tắt
-
-Hầu hết phím tắt nhận cả ⌘ lẫn Ctrl.
-
-| Phím | Tác dụng |
+| Keys | Action |
 |---|---|
-| ⌥↑ hoặc ⌘↑ | Lên thư mục cha |
-| ⌥← / ⌥→, Backspace | Quay lại / tiến |
-| Enter / F2 | Mở / đổi tên |
-| ⌘X ⌘C ⌘V | Cắt, sao chép, dán |
-| Delete hoặc ⌘⌫ | Đưa vào Thùng rác |
-| ⌘D | Thêm hoặc bỏ thư mục đang mở khỏi Yêu thích |
-| ⌘L, ⌘F | Gõ đường dẫn, tìm kiếm |
-| ⌘T, ⌘W, Ctrl+Tab | Tab mới, đóng tab, chuyển tab |
-| ⇧⌘N, ⇧⌘. | Thư mục mới, hiện file ẩn |
-| ⇧⌘C | Chép đường dẫn |
-| Space, ⌥Enter | Xem nhanh, thuộc tính |
+| ⌥↑ or ⌘↑ | Up to parent folder |
+| ⌥← / ⌥→, Backspace | Back / forward |
+| Enter / F2 | Open / rename |
+| ⌘X ⌘C ⌘V | Cut, copy, paste |
+| Delete or ⌘⌫ | Move to Trash |
+| ⌘D | Add or remove the current folder in Favorites |
+| ⌘L, ⌘F | Type a path, search |
+| ⌘T, ⌘W, Ctrl+Tab | New tab, close tab, switch tab |
+| ⇧⌘N, ⇧⌘. | New folder, show hidden files |
+| ⇧⌘C | Copy path |
+| Space, ⌥Enter | Quick Look, properties |
 
-Kéo thư mục hoặc file vào mục Yêu thích ở thanh bên để tạo lối tắt, kéo các mục trong đó để đổi thứ tự.
+Dropping files on a folder moves them; hold ⌥ to copy.
 
-Kéo thả vào thư mục là di chuyển, giữ ⌥ khi thả là sao chép.
+## Not there yet
 
-## Chưa có
+- Copy, paste and drag between Explora and Finder or other apps
+- Undo
 
-- Sao chép/dán và kéo thả file qua lại với Finder hay app khác
-- Hoàn tác (Undo)
+## Code
 
-## Sửa code
+- `ui/`: plain HTML, CSS and JavaScript, no build step. Strings are in Vietnamese with English versions in `i18n.js`
+- `src-tauri/src/fsops.rs`: copy, move and search, with tests
+- `src-tauri/src/main.rs`: commands the interface calls
 
-- `ui/`: giao diện (`app.js` xử lý, `icons.js` biểu tượng và loại file, `style.css`)
-- `src-tauri/src/fsops.rs`: copy, move, tìm kiếm, kèm test
-- `src-tauri/src/main.rs`: các lệnh mà giao diện gọi qua `invoke`
+Run it with `npx @tauri-apps/cli@2 dev` and test with `cd src-tauri && cargo test`.
 
-Chạy thử: `npx @tauri-apps/cli@2 dev`. Chạy test: `cd src-tauri && cargo test`.
+## License
 
-## Giấy phép
-
-[MIT](LICENSE). Dự án độc lập, không liên quan tới Microsoft hay Apple.
+[MIT](LICENSE). An independent project, not affiliated with Microsoft or Apple.

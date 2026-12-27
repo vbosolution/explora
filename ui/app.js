@@ -8,7 +8,7 @@ const box = $('content'), canvas = $('canvas');
 /* ---------- Trạng thái ---------- */
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('explora') || '{}'); } catch { /* bỏ qua cấu hình hỏng */ }
-const cfg = Object.assign({ view: 'details', hidden: false, sort: 'name', asc: true, favs: [], favOpen: true, tabs: [], side: 220 }, saved);
+const cfg = Object.assign({ view: 'details', hidden: false, sort: 'name', asc: true, favs: [], favOpen: true, tabs: [], side: 220 }, saved, { lang: LANG });
 if (cfg.pins) { cfg.favs.push(...cfg.pins.map(path => ({ path, dir: true }))); delete cfg.pins; } // chuyển từ bản đầu
 const save = () => {
   cfg.tabs = tabs.map(t => t.path);
@@ -21,11 +21,11 @@ let renaming = null, dragging = null, busySearch = 0, seq = 1;
 const open = new Set();   // các nhánh cây thư mục đang mở
 const kids = new Map();
 
-const base = p => p === PC ? 'Máy Mac này' : p === '/' ? (vols[0]?.name || '/') : p.slice(p.lastIndexOf('/') + 1);
+const base = p => p === PC ? _('Máy Mac này') : p === '/' ? (vols[0]?.name || '/') : p.slice(p.lastIndexOf('/') + 1);
 const parent = p => p === PC ? null : p === '/' ? PC : p.slice(0, p.lastIndexOf('/')) || '/';
 const label = p => places.find(x => x.path === p)?.name || base(p);
-const coll = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
-const fmtDate = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const coll = new Intl.Collator(LOC, { numeric: true, sensitivity: 'base' });
+const fmtDate = new Intl.DateTimeFormat(LOC, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const date = ms => ms ? fmtDate.format(ms).replace(',', '') : '';
 // Đơn vị 1000 byte, trùng với số liệu Finder hiển thị.
 function size(b) {
@@ -33,7 +33,7 @@ function size(b) {
   const u = ['KB', 'MB', 'GB', 'TB', 'PB'];
   let i = -1;
   do { b /= 1000; i++; } while (b >= 999.5 && i < 4);
-  return b.toLocaleString('vi-VN', { maximumFractionDigits: b < 10 ? 1 : 0 }) + ' ' + u[i];
+  return b.toLocaleString(LOC, { maximumFractionDigits: b < 10 ? 1 : 0 }) + ' ' + u[i];
 }
 
 let toastT;
@@ -130,7 +130,7 @@ async function runSearch(t) {
   if (busySearch !== id) return;
   busySearch = 0;
   render();
-  if (more) toast('Chỉ hiện 5.000 kết quả đầu tiên. Hãy gõ cụ thể hơn.');
+  if (more) toast(_('Chỉ hiện 5.000 kết quả đầu tiên. Hãy gõ cụ thể hơn.'));
 }
 listen('found', ({ payload: p }) => {
   if (p.id !== busySearch) return;
@@ -150,7 +150,7 @@ const clearSearch = () => { clearTimeout(qT); $('q').value = ''; if (T.query) { 
 
 /* ---------- Khung giao diện ---------- */
 function chrome() {
-  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${t === T ? ' on' : ''}" data-tab="${i}" title="${esc(t.path === PC ? base(PC) : t.path)}">${t.path === PC ? ic('pc') : FOLDER}<span class="t">${esc(label(t.path))}</span><button data-x="${i}" title="Đóng tab (⌘W)">${ic('x')}</button></div>`).join('');
+  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${t === T ? ' on' : ''}" data-tab="${i}" title="${esc(t.path === PC ? base(PC) : t.path)}">${t.path === PC ? ic('pc') : FOLDER}<span class="t">${esc(label(t.path))}</span><button data-x="${i}" title="${_('Đóng tab (⌘W)')}">${ic('x')}</button></div>`).join('');
   document.title = label(T.path);
   const chain = [];
   for (let p = T.path; p; p = parent(p)) chain.unshift(p);
@@ -159,12 +159,12 @@ function chrome() {
   for (let n = 0; n === 0 || n <= chain.length - 3; n++) {
     const shown = n ? [...chain.slice(0, 2), null, ...chain.slice(2 + n)] : chain;
     $('crumbs').innerHTML = shown.map(p => p === null
-      ? '<button data-more title="Các thư mục bị ẩn">…</button>'
+      ? `<button data-more title="${_('Các thư mục bị ẩn')}">…</button>`
       : `<button data-go="${esc(p)}" data-drop="${esc(p)}">${p === PC ? ic('pc') : `<span>${esc(base(p))}</span>`}</button>`).join(ic('chev'));
     $('crumbs').more = chain.slice(2, 2 + n);
     if ($('crumbs').scrollWidth <= $('crumbs').clientWidth) break;
   }
-  $('q').placeholder = 'Tìm trong ' + label(T.path);
+  $('q').placeholder = _('Tìm trong {0}', label(T.path));
   star(); tools(); sideMark();
 }
 function tools() {
@@ -177,13 +177,13 @@ function tools() {
   document.querySelector('[data-cmd="v-details"]').classList.toggle('on', cfg.view === 'details');
   document.querySelector('[data-cmd="v-large"]').classList.toggle('on', cfg.view === 'large');
   $('qx').hidden = !$('q').value;
-  $('count').textContent = pc ? `${vols.length} ổ đĩa` : busySearch ? `Đang tìm… ${view.length} kết quả` : T.query ? `${view.length} kết quả` : `${view.length} mục`;
+  $('count').textContent = pc ? _('{0} ổ đĩa', vols.length) : busySearch ? _('Đang tìm… {0} kết quả', view.length) : T.query ? _('{0} kết quả', view.length) : _('{0} mục', view.length);
   const sel = view.filter(e => T.sel.has(e.path)), files = sel.filter(e => !e.is_dir);
-  $('selinfo').textContent = n ? `Đã chọn ${n} mục` + (files.length === n ? ` · ${size(files.reduce((a, e) => a + e.size, 0))}` : '') : '';
+  $('selinfo').textContent = n ? _('Đã chọn {0} mục', n) + (files.length === n ? ` · ${size(files.reduce((a, e) => a + e.size, 0))}` : '') : '';
 }
 
 /* ---------- Danh sách (chỉ vẽ phần nhìn thấy) ---------- */
-const COLS = [['name', 'Tên', ''], ['modified', 'Ngày sửa đổi', ''], ['kind', 'Loại', 'k'], ['size', 'Kích thước', 'n']];
+const COLS = [['name', _('Tên'), ''], ['modified', _('Ngày sửa đổi'), ''], ['kind', _('Loại'), 'k'], ['size', _('Kích thước'), 'n']];
 function sortView() {
   const s = cfg.sort, d = cfg.asc ? 1 : -1, byName = (a, b) => coll.compare(a.name, b.name) || (a.name < b.name ? -1 : 1);
   const isDir = e => e.is_dir && !e.is_package;
@@ -231,14 +231,14 @@ function render() {
   canvas.style.height = '';
   if (T.error) {
     const perm = T.error.startsWith('[quyen]');
-    canvas.innerHTML = `<div class="empty">${ic(perm ? 'lock' : 'info')}<p>${esc(T.error.replace(/^\[quyen\] /, ''))}</p>${perm ? '<p>Bật Explora trong mục Full Disk Access (Toàn quyền truy cập ổ đĩa), rồi thoát và mở lại app.</p><button class="btn p" data-privacy>Mở cài đặt quyền</button>' : '<button class="btn" data-cmd="up">Lên thư mục cha</button>'}</div>`;
+    canvas.innerHTML = `<div class="empty">${ic(perm ? 'lock' : 'info')}<p>${esc(T.error.replace(/^\[quyen\] /, ''))}</p>${perm ? `<p>${_('Bật Explora trong mục Full Disk Access (Toàn quyền truy cập ổ đĩa), rồi thoát và mở lại app.')}</p><button class="btn p" data-privacy>${_('Mở cài đặt quyền')}</button>` : `<button class="btn" data-cmd="up">${_('Lên thư mục cha')}</button>`}</div>`;
   } else if (pc) {
     canvas.innerHTML = '<div class="vols">' + vols.map(v => {
       const used = v.total ? 1 - v.free / v.total : 0;
-      return `<div class="vol" data-vol="${esc(v.path)}" data-drop="${esc(v.path)}">${ic('disk')}<div><div>${esc(v.name)}</div>${v.total ? `<div class="meter"><b class="${used > .9 ? 'hot' : ''}" style="width:${(used * 100).toFixed(1)}%"></b></div><small>Còn trống ${size(v.free)} / ${size(v.total)}</small>` : ''}</div>${v.ejectable ? `<button class="btn" data-eject="${esc(v.path)}" title="Tháo ổ đĩa">${ic('eject')}</button>` : ''}</div>`;
+      return `<div class="vol" data-vol="${esc(v.path)}" data-drop="${esc(v.path)}">${ic('disk')}<div><div>${esc(v.name)}</div>${v.total ? `<div class="meter"><b class="${used > .9 ? 'hot' : ''}" style="width:${(used * 100).toFixed(1)}%"></b></div><small>${_('Còn trống {0} / {1}', size(v.free), size(v.total))}</small>` : ''}</div>${v.ejectable ? `<button class="btn" data-eject="${esc(v.path)}" title="${_('Tháo ổ đĩa')}">${ic('eject')}</button>` : ''}</div>`;
     }).join('') + '</div>';
   } else if (!view.length) {
-    canvas.innerHTML = `<div class="empty"><p>${busySearch ? 'Đang tìm…' : T.query ? `Không có kết quả cho “${esc(T.query)}”.` : 'Thư mục này trống.'}</p></div>`;
+    canvas.innerHTML = `<div class="empty"><p>${busySearch ? _('Đang tìm…') : T.query ? _('Không có kết quả cho “{0}”.', esc(T.query)) : _('Thư mục này trống.')}</p></div>`;
   } else paint();
   tools();
 }
@@ -344,21 +344,21 @@ async function transfer(paths, dest, mv) {
   const dup = await attempt('conflicts', { paths, dest });
   if (dup === undefined) return;
   if (dup.length) {
-    policy = await dialog(dup.length === 1 ? `“${dup[0]}” đã có sẵn ở đây` : `${dup.length} mục đã có sẵn ở đây`,
-      '<p>Nếu chọn Thay thế, bản cũ sẽ được đưa vào Thùng rác.</p>', [['skip', 'Bỏ qua'], ['keep', 'Giữ cả hai'], ['replace', 'Thay thế', 1]]);
+    policy = await dialog(dup.length === 1 ? _('“{0}” đã có sẵn ở đây', dup[0]) : _('{0} mục đã có sẵn ở đây', dup.length),
+      `<p>${_('Nếu chọn Thay thế, bản cũ sẽ được đưa vào Thùng rác.')}</p>`, [['skip', _('Bỏ qua')], ['keep', _('Giữ cả hai')], ['replace', _('Thay thế'), 1]]);
     if (!policy) return;
   }
   const id = seq++, card = document.createElement('div');
   card.className = 'job'; card.id = 'job' + id;
-  card.innerHTML = `<div><span>${mv ? 'Đang di chuyển' : 'Đang sao chép'} ${paths.length} mục</span><button class="btn">Hủy</button></div><div class="meter"><b style="width:0"></b></div><small></small>`;
+  card.innerHTML = `<div><span>${mv ? _('Đang di chuyển') : _('Đang sao chép')} ${_('{0} mục', paths.length)}</span><button class="btn">${_('Hủy')}</button></div><div class="meter"><b style="width:0"></b></div><small></small>`;
   card.querySelector('button').onclick = () => invoke('cancel_job', { id });
   const show = setTimeout(() => $('jobs').append(card), 400); // việc nhanh thì khỏi hiện
   const o = await attempt('transfer', { id, paths, dest, mv, policy });
   clearTimeout(show); card.remove();
   if (!o) return;
   if (mv) for (const p of paths) { const to = (dest === '/' ? '' : dest) + '/' + base(p); if (p !== to && o.created.includes(to)) followFavs(p, to); }
-  if (o.errors.length) toast(o.errors.slice(0, 4).join('\n') + (o.errors.length > 4 ? `\n…và ${o.errors.length - 4} lỗi khác` : ''));
-  else if (o.cancelled) toast('Đã hủy. Những mục đã xong vẫn được giữ lại.');
+  if (o.errors.length) toast(o.errors.slice(0, 4).join('\n') + (o.errors.length > 4 ? '\n' + _('…và {0} lỗi khác', o.errors.length - 4) : ''));
+  else if (o.cancelled) toast(_('Đã hủy. Những mục đã xong vẫn được giữ lại.'));
   await refresh(T.path === dest && !T.query && o.created.length ? { keep: true, pick: o.created } : undefined);
   return o;
 }
@@ -382,7 +382,7 @@ async function trash() {
 }
 async function create(folder) {
   if (T.path === PC || T.query) return;
-  const p = await attempt('create', { dir: T.path, name: folder ? 'Thư mục mới' : 'Văn bản mới.txt', folder });
+  const p = await attempt('create', { dir: T.path, name: folder ? _('Thư mục mới') : _('Văn bản mới.txt'), folder });
   if (!p) return;
   await refresh({ pick: [p] });
   rename();
@@ -420,9 +420,9 @@ function rename() {
 async function props(e) {
   const paths = e ? [e.path] : [...T.sel];
   const one = paths.length === 1 ? (e || selected()[0]) : null;
-  dialog(one ? one.name : `${paths.length} mục`, `<dl>${one ? `<dt>Loại</dt><dd>${esc(kindName(one))}</dd><dt>Vị trí</dt><dd>${esc(parent(one.path))}</dd><dt>Sửa đổi</dt><dd>${date(one.modified)}</dd>` : ''}<dt>Kích thước</dt><dd id="psz">Đang tính…</dd></dl>`, [['ok', 'Đóng', 1]]);
+  dialog(one ? one.name : _('{0} mục', paths.length), `<dl>${one ? `<dt>${_('Loại')}</dt><dd>${esc(kindName(one))}</dd><dt>${_('Vị trí')}</dt><dd>${esc(parent(one.path))}</dd><dt>${_('Sửa đổi')}</dt><dd>${date(one.modified)}</dd>` : ''}<dt>${_('Kích thước')}</dt><dd id="psz">${_('Đang tính…')}</dd></dl>`, [['ok', _('Đóng'), 1]]);
   const r = await attempt('total_size', { paths });
-  if (r && $('psz')) $('psz').textContent = `${size(r.bytes)} (${r.bytes.toLocaleString('vi-VN')} byte)` + (!one || one.is_dir ? ` · ${r.count.toLocaleString('vi-VN')} mục` : '');
+  if (r && $('psz')) $('psz').textContent = `${size(r.bytes)} (${r.bytes.toLocaleString(LOC)} bytes)` + (!one || one.is_dir ? ' · ' + _('{0} mục', r.count.toLocaleString(LOC)) : '');
 }
 function dialog(title, body, btns) {
   return new Promise(res => {
@@ -461,10 +461,11 @@ function menu(x, y, items) {
   m.onclick = e => { const b = e.target.closest('[data-m]'); if (b) { closeMenu(); list[b.dataset.m][2](); } };
 }
 const sortItems = () => [...COLS.map(([k, n]) => [cfg.sort === k ? 'check' : '', n, () => { if (cfg.sort !== k) setSort(k); }]), null,
-  [cfg.asc ? 'check' : '', 'Tăng dần', () => { cfg.asc = true; save(); render(); }], [cfg.asc ? '' : 'check', 'Giảm dần', () => { cfg.asc = false; save(); render(); }]];
-const viewItems = () => [[cfg.view === 'details' ? 'check' : '', 'Chi tiết', () => setView('details')], [cfg.view === 'large' ? 'check' : '', 'Biểu tượng lớn', () => setView('large')], null,
-  [cfg.hidden ? 'check' : '', 'Hiện file ẩn', toggleHidden, '⇧⌘.']];
-const newItems = () => [['folder', 'Thư mục', () => create(true), '⇧⌘N'], ['documents', 'File văn bản', () => create(false)]];
+  [cfg.asc ? 'check' : '', _('Tăng dần'), () => { cfg.asc = true; save(); render(); }], [cfg.asc ? '' : 'check', _('Giảm dần'), () => { cfg.asc = false; save(); render(); }]];
+const viewItems = () => [[cfg.view === 'details' ? 'check' : '', _('Chi tiết'), () => setView('details')], [cfg.view === 'large' ? 'check' : '', _('Biểu tượng lớn'), () => setView('large')], null,
+  [cfg.hidden ? 'check' : '', _('Hiện file ẩn'), toggleHidden, '⇧⌘.'], null,
+  ['', LANG === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt', () => { cfg.lang = LANG === 'vi' ? 'en' : 'vi'; save(); location.reload(); }]];
+const newItems = () => [['folder', _('Thư mục'), () => create(true), '⇧⌘N'], ['documents', _('File văn bản'), () => create(false)]];
 
 /* Yêu thích: [{ path, dir }], thứ tự do người dùng sắp */
 const isFav = p => cfg.favs.some(f => f.path === p);
@@ -472,16 +473,16 @@ const favOf = e => ({ path: e.path, dir: e.is_dir && !e.is_package });
 const favDone = () => { save(); side(); star(); };
 function addFavs(list, at = cfg.favs.length) {
   const fresh = list.filter(f => f.path !== PC && !isFav(f.path));
-  if (!fresh.length) return toast('Đã có trong Yêu thích.');
+  if (!fresh.length) return toast(_('Đã có trong Yêu thích.'));
   cfg.favs.splice(at, 0, ...fresh); cfg.favOpen = true; favDone();
-  toast(fresh.length === 1 ? `Đã thêm “${base(fresh[0].path)}” vào Yêu thích.` : `Đã thêm ${fresh.length} mục vào Yêu thích.`);
+  toast(fresh.length === 1 ? _('Đã thêm “{0}” vào Yêu thích.', base(fresh[0].path)) : _('Đã thêm {0} mục vào Yêu thích.', fresh.length));
 }
 const dropFav = p => { cfg.favs = cfg.favs.filter(f => f.path !== p); favDone(); };
 const toggleFav = () => { if (T.path !== PC) isFav(T.path) ? dropFav(T.path) : addFavs([{ path: T.path, dir: true }]); };
 function star() {
   const on = isFav(T.path), b = $('star');
   b.hidden = T.path === PC; b.classList.toggle('on', on);
-  b.title = (on ? 'Bỏ khỏi Yêu thích' : 'Thêm thư mục này vào Yêu thích') + ' (⌘D)';
+  b.title = (on ? _('Bỏ khỏi Yêu thích') : _('Thêm thư mục này vào Yêu thích')) + ' (⌘D)';
 }
 // Đổi tên hoặc di chuyển trong app thì mục yêu thích đi theo, kể cả khi thư mục cha bị đổi.
 function followFavs(from, to) {
@@ -490,50 +491,54 @@ function followFavs(from, to) {
   if (hit) save();
 }
 const favItem = es => es.length === 1 && isFav(es[0].path)
-  ? ['star', 'Bỏ khỏi Yêu thích', () => dropFav(es[0].path), '']
-  : ['star', 'Thêm vào Yêu thích', () => addFavs(es), ''];
-const copyPath = ps => attempt('copy_text', { text: ps.join('\n') }).then(r => { if (r !== undefined) toast('Đã chép đường dẫn.'); });
+  ? ['star', _('Bỏ khỏi Yêu thích'), () => dropFav(es[0].path), '']
+  : ['star', _('Thêm vào Yêu thích'), () => addFavs(es), ''];
+const copyPath = ps => attempt('copy_text', { text: ps.join('\n') }).then(r => { if (r !== undefined) toast(_('Đã chép đường dẫn.')); });
 
 function itemMenu(x, y) {
   const es = selected(), e = es[0], one = es.length === 1, dir = one && e.is_dir;
   menu(x, y, [
-    ['open', 'Mở', () => openItems(es), '↩'],
-    dir && ['plus', 'Mở trong tab mới', () => addTab(e.path)],
-    one && e.is_package && ['box', 'Xem nội dung gói', () => go(e.path)],
-    one && ['eye', 'Xem nhanh', () => attempt('quick_look', { path: e.path }), 'Space'],
-    T.query && one && ['folder', 'Mở vị trí của mục này', () => go(parent(e.path), { pick: [e.path] })],
+    ['open', _('Mở'), () => openItems(es), '↩'],
+    dir && ['plus', _('Mở trong tab mới'), () => addTab(e.path)],
+    one && e.is_package && ['box', _('Xem nội dung gói'), () => go(e.path)],
+    one && ['eye', _('Xem nhanh'), () => attempt('quick_look', { path: e.path }), 'Space'],
+    T.query && one && ['folder', _('Mở vị trí của mục này'), () => go(parent(e.path), { pick: [e.path] })],
     null,
-    ['cut', 'Cắt', CMD.cut, '⌘X'], ['copy', 'Sao chép', CMD.copy, '⌘C'],
-    dir && !e.is_package && clip && ['paste', 'Dán vào thư mục này', () => paste(e.path)],
-    one && ['rename', 'Đổi tên', rename, 'F2'], ['trash', 'Đưa vào Thùng rác', trash, 'Del'],
+    ['cut', _('Cắt'), CMD.cut, '⌘X'], ['copy', _('Sao chép'), CMD.copy, '⌘C'],
+    dir && !e.is_package && clip && ['paste', _('Dán vào thư mục này'), () => paste(e.path)],
+    one && ['rename', _('Đổi tên'), rename, 'F2'], ['trash', _('Đưa vào Thùng rác'), trash, 'Del'],
     null,
-    ['link', 'Chép đường dẫn', () => copyPath(es.map(i => i.path)), '⇧⌘C'],
-    dir && ['term', 'Mở Terminal tại đây', () => attempt('terminal', { dir: e.path })],
-    one && ['desktop', 'Hiện trong Finder', () => attempt('reveal', { path: e.path })],
+    ['link', _('Chép đường dẫn'), () => copyPath(es.map(i => i.path)), '⇧⌘C'],
+    dir && ['term', _('Mở Terminal tại đây'), () => attempt('terminal', { dir: e.path })],
+    one && ['desktop', _('Hiện trong Finder'), () => attempt('reveal', { path: e.path })],
     favItem(es.map(favOf)),
-    null, ['info', 'Thuộc tính', () => props(), '⌥↩'],
+    null, ['info', _('Thuộc tính'), () => props(), '⌥↩'],
   ]);
 }
 const bgMenu = (x, y) => menu(x, y, [
-  ...newItems().map(([i, n, f, k]) => [i, n + ' mới', f, k]), null,
-  clip && ['paste', 'Dán', CMD.paste, '⌘V'], ['refresh', 'Làm mới', CMD.refresh, 'F5'], ['star', isFav(T.path) ? 'Bỏ thư mục này khỏi Yêu thích' : 'Thêm thư mục này vào Yêu thích', toggleFav, '⌘D'], ['', 'Hiện file ẩn: ' + (cfg.hidden ? 'bật' : 'tắt'), toggleHidden, '⇧⌘.'], null,
-  ['link', 'Chép đường dẫn thư mục này', () => copyPath([T.path])], ['term', 'Mở Terminal tại đây', () => attempt('terminal', { dir: T.path })],
+  ['folder', _('Thư mục mới'), () => create(true), '⇧⌘N'], ['documents', _('File văn bản mới'), () => create(false)], null,
+  clip && ['paste', _('Dán'), CMD.paste, '⌘V'], ['refresh', _('Làm mới'), CMD.refresh, 'F5'], ['star', isFav(T.path) ? _('Bỏ thư mục này khỏi Yêu thích') : _('Thêm thư mục này vào Yêu thích'), toggleFav, '⌘D'], ['', cfg.hidden ? _('Hiện file ẩn: bật') : _('Hiện file ẩn: tắt'), toggleHidden, '⇧⌘.'], null,
+  ['link', _('Chép đường dẫn thư mục này'), () => copyPath([T.path])], ['term', _('Mở Terminal tại đây'), () => attempt('terminal', { dir: T.path })],
 ]);
+// WebKit có thể gửi thêm sự kiện click sau khi bấm chuột phải; cờ này để bỏ qua nó.
+let rightClick = false;
 addEventListener('contextmenu', ev => {
+  rightClick = true;
   if (ev.target.closest('input')) return;
   ev.preventDefault();
   const ff = ev.target.closest('[data-file]')?.dataset.file;
-  if (ff) return menu(ev.clientX, ev.clientY, [['open', 'Mở', () => attempt('open_path', { path: ff })], ['folder', 'Mở vị trí của mục này', () => go(parent(ff), { pick: [ff] })], null, favItem([{ path: ff, dir: false }]), ['link', 'Chép đường dẫn', () => copyPath([ff])]]);
+  if (ff) return menu(ev.clientX, ev.clientY, [['open', _('Mở'), () => attempt('open_path', { path: ff })], ['folder', _('Mở vị trí của mục này'), () => go(parent(ff), { pick: [ff] })], null, favItem([{ path: ff, dir: false }]), ['link', _('Chép đường dẫn'), () => copyPath([ff])]]);
   const s = ev.target.closest('.sd[data-go]');
   if (s && s.dataset.go !== PC) {
     const p = s.dataset.go;
-    return menu(ev.clientX, ev.clientY, [['plus', 'Mở trong tab mới', () => addTab(p)], favItem([{ path: p, dir: true }]), ['term', 'Mở Terminal tại đây', () => attempt('terminal', { dir: p })], ['link', 'Chép đường dẫn', () => copyPath([p])]]);
+    return menu(ev.clientX, ev.clientY, [['plus', _('Mở trong tab mới'), () => addTab(p)], favItem([{ path: p, dir: true }]), ['term', _('Mở Terminal tại đây'), () => attempt('terminal', { dir: p })], ['link', _('Chép đường dẫn'), () => copyPath([p])]]);
   }
   if (!ev.target.closest('#content') || (T.path === PC && !T.query)) return;
   if (ev.target.closest('.it')) itemMenu(ev.clientX, ev.clientY);
   else if (!T.query && !T.error) bgMenu(ev.clientX, ev.clientY);
 });
 addEventListener('mousedown', e => {
+  rightClick = false;
   if (menuEl && !e.target.closest('.menu')) closeMenu();
   // Bấm nút bằng chuột không được giữ tiêu điểm, để phím Enter/mũi tên luôn thuộc về danh sách.
   if (e.target.closest('button') && !e.target.closest('.dlg')) { e.preventDefault(); box.focus(); }
@@ -541,6 +546,7 @@ addEventListener('mousedown', e => {
 }, true);
 addEventListener('blur', closeMenu);
 addEventListener('click', ev => {
+  if (rightClick || ev.button) return;
   const q = s => ev.target.closest(s);
   let n;
   if ((n = q('[data-x]'))) return closeTab(tabs[n.dataset.x]);
@@ -583,7 +589,7 @@ $('path').addEventListener('keydown', async e => {
 $('q').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') clearSearch(); if (e.key === 'ArrowDown') { box.focus(); select(0); } });
 
 /* ---------- Thanh bên ---------- */
-const sideRow = (p, name, icon, d, tree) => `<div class="sd" data-go="${esc(p)}" ${p === PC ? '' : `data-drop="${esc(p)}"`} style="padding-left:${4 + d * 14}px" title="${esc(p === PC ? name : p)}">${tree ? `<button class="tw${open.has(p) ? ' o' : ''}" data-tw="${esc(p)}" aria-label="Mở rộng">${ic('chev')}</button>` : '<span class="tw"></span>'}${icon}<span class="t">${esc(name)}</span></div>`;
+const sideRow = (p, name, icon, d, tree) => `<div class="sd" data-go="${esc(p)}" ${p === PC ? '' : `data-drop="${esc(p)}"`} style="padding-left:${4 + d * 14}px" title="${esc(p === PC ? name : p)}">${tree ? `<button class="tw${open.has(p) ? ' o' : ''}" data-tw="${esc(p)}" aria-label="${_('Mở rộng')}">${ic('chev')}</button>` : '<span class="tw"></span>'}${icon}<span class="t">${esc(name)}</span></div>`;
 const branch = (p, d) => !open.has(p) ? '' : (kids.get(p) || []).map(e => sideRow(e.path, e.name, FOLDER, d, true) + branch(e.path, d + 1)).join('');
 async function side() {
   await Promise.all([...open].filter(p => p !== PC && !kids.has(p)).map(async p => {
@@ -592,14 +598,14 @@ async function side() {
       kids.set(p, l.filter(e => e.is_dir && !e.is_package).sort((a, b) => coll.compare(a.name, b.name)));
     } catch { kids.set(p, []); }
   }));
-  const favs = `<div class="favs" data-favs><div class="sd hd" data-favhead><button class="tw${cfg.favOpen ? ' o' : ''}" aria-label="Thu gọn hoặc mở Yêu thích">${ic('chev')}</button>${ic('star')}<span class="t">Yêu thích</span></div>` +
+  const favs = `<div class="favs" data-favs><div class="sd hd" data-favhead><button class="tw${cfg.favOpen ? ' o' : ''}" aria-label="${_('Thu gọn hoặc mở Yêu thích')}">${ic('chev')}</button>${ic('star')}<span class="t">${_('Yêu thích')}</span></div>` +
     (!cfg.favOpen ? '' : cfg.favs.map((f, i) => f.dir
       ? sideRow(f.path, label(f.path), FOLDER, 1).replace('<div ', `<div draggable="true" data-fi="${i}" `)
       : `<div class="sd" draggable="true" data-fi="${i}" data-file="${esc(f.path)}" style="padding-left:18px" title="${esc(f.path)}"><span class="tw"></span>${fileIcon({ name: base(f.path), is_package: /\.app$/i.test(f.path) })}<span class="t">${esc(base(f.path))}</span></div>`).join('') ||
-      '<p>Kéo thư mục hoặc file vào đây</p>') + '</div><hr>';
+      `<p>${_('Kéo thư mục hoặc file vào đây')}</p>`) + '</div><hr>';
   $('side').innerHTML = favs + places.map(p => sideRow(p.path, p.name, ic(p.id), 0)).join('') +
-    `<div class="sd" data-trash style="padding-left:4px"><span class="tw"></span>${ic('trash')}<span class="t">Thùng rác</span></div><hr>` +
-    sideRow(PC, 'Máy Mac này', ic('pc'), 0, true) + (open.has(PC) ? vols.map(v => sideRow(v.path, v.name, ic('disk'), 1, true) + branch(v.path, 2)).join('') : '');
+    `<div class="sd" data-trash style="padding-left:4px"><span class="tw"></span>${ic('trash')}<span class="t">${_('Thùng rác')}</span></div><hr>` +
+    sideRow(PC, _('Máy Mac này'), ic('pc'), 0, true) + (open.has(PC) ? vols.map(v => sideRow(v.path, v.name, ic('disk'), 1, true) + branch(v.path, 2)).join('') : '');
   sideMark();
 }
 const sideMark = () => { let hit = false; document.querySelectorAll('.sd').forEach(n => { const on = !hit && n.dataset.go === T.path; hit ||= on; n.classList.toggle('on', on); }); };
@@ -718,9 +724,12 @@ setInterval(poll, 2000);
 /* ---------- Khởi động ---------- */
 (async () => {
   for (const b of document.querySelectorAll('[data-cmd]')) b.innerHTML = ic(b.dataset.cmd.replace('v-', ''));
-  for (const [k, i, n] of [['new', 'plus', 'Mới'], ['sort', 'sort', 'Sắp xếp'], ['view', 'large', 'Xem']]) document.querySelector(`[data-menu="${k}"]`).innerHTML = ic(i) + n + ic('down');
+  for (const [k, i, n] of [['new', 'plus', _('Mới')], ['sort', 'sort', _('Sắp xếp')], ['view', 'large', _('Xem')]]) document.querySelector(`[data-menu="${k}"]`).innerHTML = ic(i) + n + ic('down');
   $('newtab').innerHTML = ic('plus'); $('star').innerHTML = ic('star'); $('sico').innerHTML = ic('search'); $('qx').innerHTML = ic('x');
   $('side').style.width = cfg.side + 'px';
+  document.documentElement.lang = LANG;
+  for (const a of ['title', 'placeholder', 'aria-label']) document.querySelectorAll(`[${a}]`).forEach(n => n.setAttribute(a, _(n.getAttribute(a))));
+  await invoke('set_lang', { en: LANG === 'en' });
   places = await invoke('places');
   vols = await invoke('volumes');
   open.add(PC);
