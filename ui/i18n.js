@@ -99,7 +99,26 @@ const EN = {
   "Sao chép (⌘C)": "Copy (⌘C)",
   "Dán (⌘V)": "Paste (⌘V)",
   "Đổi tên (F2)": "Rename (F2)",
-  "Đưa vào Thùng rác (Delete)": "Move to Trash (Delete)"
+  "Đưa vào Thùng rác (Delete)": "Move to Trash (Delete)",
+  "Cột": "Columns",
+  "Ảnh": "Photo",
+  "Đổi tên {0} mục": "Rename {0} items",
+  "Đổi tên {0} mục…": "Rename {0} items…",
+  "Thay chữ": "Replace text",
+  "Thêm chữ": "Add text",
+  "Đánh số": "Number",
+  "Tìm": "Find",
+  "Thay bằng": "Replace with",
+  "Phân biệt chữ hoa, chữ thường": "Match case",
+  "Thêm vào đầu": "Add before",
+  "Thêm vào cuối": "Add after",
+  "Tên chung": "Base name",
+  "Bắt đầu từ": "Start at",
+  "Số chữ số": "Digits",
+  "…và {0} mục khác": "…and {0} more",
+  "Có tên không hợp lệ: để trống, quá dài hoặc chứa dấu /": "Some names are not valid: empty, too long or containing /",
+  "Có tên bị trùng, hãy đổi lại.": "Some names clash. Change them to continue.",
+  "{0} mục sẽ được đổi tên.": "{0} items will be renamed."
 };
 
 // Lần đầu theo ngôn ngữ máy; sau đó theo lựa chọn đã lưu. Bản cũ chưa có tùy chọn này thì giữ tiếng Việt.

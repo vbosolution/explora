@@ -13,7 +13,9 @@ A file manager for macOS that works the way Windows users expect: a real Up butt
 - Up button that goes all the way to a "This Mac" page listing your disks
 - Breadcrumb address bar; click it to type or paste a path
 - Favorites for folders, files and apps; drag to add or reorder
-- Tabs, folder tree, details view and large icons with image previews
+- Tabs, folder tree, and three views: details, large icons and Finder-style columns with a preview
+- Batch rename: replace text, add text or number, with a live preview
+- Spring-loaded folders: hold a dragged file over a folder or tab to open it
 - Search that ignores accents unless you type them
 - Replacing a file moves the old one to the Trash instead of overwriting it
 - Right-click: open Terminal here, copy path, Quick Look, show in Finder
@@ -51,7 +53,9 @@ Most shortcuts accept both ⌘ and Ctrl.
 |---|---|
 | ⌥↑ or ⌘↑ | Up to parent folder |
 | ⌥← / ⌥→, Backspace | Back / forward |
-| Enter / F2 | Open / rename |
+| Enter / F2 | Open / rename (F2 with several items selected renames them all) |
+| ⌘1 ⌘2 ⌘3 | Large icons, details, columns |
+| ← / → | Previous / next level in column view |
 | ⌘X ⌘C ⌘V | Cut, copy, paste |
 | Delete or ⌘⌫ | Move to Trash |
 | ⌘D | Add or remove the current folder in Favorites |

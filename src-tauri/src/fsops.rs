@@ -1,6 +1,6 @@
 //! Phần xử lý file thuần Rust, không phụ thuộc giao diện nên test riêng được.
 use serde::Serialize;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -164,6 +164,61 @@ pub fn rename(path: &Path, new: &str) -> Result<PathBuf, String> {
     }
     fs::rename(path, &to).map_err(|e| msg(&e))?;
     Ok(to)
+}
+
+/// Đổi tên nhiều mục một lượt: tất cả thành công, hoặc trả lại như cũ.
+/// Đi qua tên tạm để đổi vòng (a -> b, b -> a) hay đánh số lại vẫn đúng.
+pub fn rename_many(items: &[(PathBuf, String)]) -> Result<Vec<PathBuf>, String> {
+    let mut plan = Vec::new();
+    let mut targets = HashSet::new();
+    for (from, name) in items {
+        valid_name(name)?;
+        let dir = from.parent().ok_or(tr("Không đổi tên được mục này.", "This item cannot be renamed."))?;
+        if !targets.insert((dir.to_path_buf(), fold(name, true))) {
+            return Err(format!("{name}: {}", tr("tên này bị trùng.", "this name is used twice.")));
+        }
+        plan.push((from.clone(), dir.join(name)));
+    }
+    let mut tmps: Vec<(usize, PathBuf)> = Vec::new(); // đã chuyển sang tên tạm
+    let mut fail = None;
+    for (i, (from, to)) in plan.iter().enumerate() {
+        if from == to {
+            continue;
+        }
+        let tmp = free_path(from.parent().unwrap(), &format!(".explora-ren-{}-{i}", std::process::id()), true);
+        match fs::rename(from, &tmp) {
+            Ok(()) => tmps.push((i, tmp)),
+            Err(e) => {
+                fail = Some((i, msg(&e)));
+                break;
+            }
+        }
+    }
+    let mut done = 0;
+    if fail.is_none() {
+        for (i, tmp) in &tmps {
+            let to = &plan[*i].1;
+            // Mọi mục nguồn đã rời chỗ, nên còn thấy tên đích tức là file của người khác.
+            let r = if exists(to) { Err(io::ErrorKind::AlreadyExists.into()) } else { fs::rename(tmp, to) };
+            if let Err(e) = r {
+                fail = Some((*i, msg(&e)));
+                break;
+            }
+            done += 1;
+        }
+    }
+    let Some((i, why)) = fail else { return Ok(plan.into_iter().map(|p| p.1).collect()) };
+    let mut stuck = String::new();
+    for (i, tmp) in &tmps[..done] {
+        let _ = fs::rename(&plan[*i].1, tmp);
+    }
+    for (i, tmp) in &tmps {
+        if exists(&plan[*i].0) || fs::rename(tmp, &plan[*i].0).is_err() {
+            stuck += &format!(" {} {}", tr("Dữ liệu còn ở", "The data is still at"), tmp.display());
+        }
+    }
+    let name = plan[i].1.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    Err(format!("{name}: {why} {}{stuck}", tr("Chưa mục nào được đổi tên.", "Nothing was renamed.")))
 }
 
 pub fn trash_one(p: &Path) -> Result<(), String> {
@@ -539,6 +594,27 @@ mod tests {
         assert_eq!(read(t.join("a/h.txt")), "h");
         rename(&t.join("a/f.txt"), "F.txt").unwrap();
         assert_eq!(read(t.join("a/F.txt")), "moi");
+        fs::remove_dir_all(t).unwrap();
+    }
+
+    #[test]
+    fn batch_rename_swaps_or_rolls_back() {
+        let t = tmp("many");
+        let d = t.join("b");
+        for n in ["1", "2", "3", "khac"] {
+            fs::write(d.join(n), n).unwrap();
+        }
+        let it = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (d.join(a), b.to_string())).collect::<Vec<_>>();
+        rename_many(&it(&[("1", "2"), ("2", "3"), ("3", "1")])).unwrap();
+        assert_eq!([read(d.join("1")), read(d.join("2")), read(d.join("3"))], ["3", "1", "2"]);
+        // Trùng với file ngoài danh sách, trùng nhau, và nguồn không tồn tại: không được đổi gì.
+        assert!(rename_many(&it(&[("1", "x"), ("2", "khac")])).is_err());
+        assert!(rename_many(&it(&[("1", "x"), ("2", "X")])).is_err());
+        assert!(rename_many(&it(&[("1", "x"), ("mat", "y")])).is_err());
+        let mut left: Vec<_> = list(&d, true).unwrap().into_iter().map(|e| e.name).collect();
+        left.sort();
+        assert_eq!(left, ["1", "2", "3", "khac"]);
+        assert_eq!([read(d.join("1")), read(d.join("khac"))], ["3", "khac"]);
         fs::remove_dir_all(t).unwrap();
     }
 

@@ -172,6 +172,11 @@ fn rename(path: PathBuf, name: String) -> Res<String> {
 }
 
 #[tauri::command(async)]
+fn rename_many(items: Vec<(PathBuf, String)>) -> Res<Vec<PathBuf>> {
+    fsops::rename_many(&items)
+}
+
+#[tauri::command(async)]
 fn trash_paths(paths: Vec<PathBuf>) -> Outcome {
     let mut o = Outcome::default();
     for p in paths {
@@ -348,7 +353,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            set_lang, places, volumes, list_dir, dir_stamp, resolve, create, rename, trash_paths, conflicts, transfer,
+            set_lang, places, volumes, list_dir, dir_stamp, resolve, create, rename, rename_many, trash_paths, conflicts, transfer,
             cancel_job, search, cancel_search, total_size, open_path, reveal, terminal, eject, quick_look,
             copy_text, open_special
         ])

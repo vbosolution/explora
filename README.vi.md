@@ -13,7 +13,9 @@ Trình quản lý file cho macOS, dành cho người quen dùng Windows và th�
 - Nút lên thư mục cha, đi được tới trang "Máy Mac này" liệt kê các ổ đĩa
 - Thanh địa chỉ dạng breadcrumb, bấm vào để gõ hoặc dán đường dẫn
 - Yêu thích: ghim thư mục, file, app; kéo thả để sắp xếp
-- Tab, cây thư mục, xem dạng chi tiết hoặc biểu tượng lớn
+- Tab, cây thư mục, ba dạng xem: chi tiết, biểu tượng lớn và dạng cột kiểu Finder có xem trước
+- Đổi tên hàng loạt: thay chữ, thêm chữ hoặc đánh số, xem trước kết quả ngay
+- Kéo file và giữ trên thư mục hoặc tab một lúc thì mở ra để thả sâu hơn
 - Tìm kiếm tiếng Việt không cần gõ dấu
 - Khi thay thế file trùng tên, bản cũ vào Thùng rác chứ không bị ghi đè
 - Menu chuột phải: mở Terminal tại đây, chép đường dẫn, xem nhanh, hiện trong Finder
@@ -52,7 +54,9 @@ Hầu hết phím tắt nhận cả ⌘ lẫn Ctrl.
 |---|---|
 | ⌥↑ hoặc ⌘↑ | Lên thư mục cha |
 | ⌥← / ⌥→, Backspace | Quay lại / tiến |
-| Enter / F2 | Mở / đổi tên |
+| Enter / F2 | Mở / đổi tên (chọn nhiều mục rồi F2 để đổi tên hàng loạt) |
+| ⌘1 ⌘2 ⌘3 | Biểu tượng lớn, chi tiết, cột |
+| ← / → | Lùi / tiến một cấp trong dạng cột |
 | ⌘X ⌘C ⌘V | Cắt, sao chép, dán |
 | Delete hoặc ⌘⌫ | Đưa vào Thùng rác |
 | ⌘D | Thêm hoặc bỏ thư mục đang mở khỏi Yêu thích |

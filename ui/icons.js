@@ -8,7 +8,7 @@ const L = {
   rename: 'M9 5H2v6h7M12 5h2v6h-2M10.5 2v12M9 2h3M9 14h3', trash: 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 10h6.6L12 4M6.7 7v4.5M9.3 7v4.5',
   sort: 'M5 3v10M2.5 10.5 5 13l2.5-2.5M11 13V3M8.5 5.5 11 3l2.5 2.5', details: 'M2 4h12M2 8h12M2 12h12',
   large: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
-  home: 'M2.5 7.5 8 2.5l5.5 5V14h-4v-4h-3v4h-4z', desktop: 'M2 3h12v8H2zM5.5 14h5M8 11v3',
+  cols: 'M2 3h12v10H2zM6 3v10M10 3v10', home: 'M2.5 7.5 8 2.5l5.5 5V14h-4v-4h-3v4h-4z', desktop: 'M2 3h12v8H2zM5.5 14h5M8 11v3',
   downloads: 'M8 2v8M4.5 7 8 10.5 11.5 7M3 13.5h10', documents: 'M4 2h5l3 3v9H4zM6 8h4M6 11h4',
   pictures: 'M2 3h12v10H2zM2.5 12l4-4.5 3 3 1.8-1.8L13.5 11', music: 'M6 12V3l7-1v9M4.3 13.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M11.3 12.7a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4',
   movies: 'M2 3h12v10H2zM5 3v10M11 3v10M2 8h12', apps: 'M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6',

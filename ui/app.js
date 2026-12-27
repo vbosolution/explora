@@ -8,7 +8,7 @@ const box = $('content'), canvas = $('canvas');
 /* ---------- Trạng thái ---------- */
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('explora') || '{}'); } catch { /* bỏ qua cấu hình hỏng */ }
-const cfg = Object.assign({ view: 'details', hidden: false, sort: 'name', asc: true, favs: [], favOpen: true, tabs: [], side: 220 }, saved, { lang: LANG });
+const cfg = Object.assign({ view: 'details', hidden: false, sort: 'name', asc: true, favs: [], favOpen: true, colw: 240, tabs: [], side: 220 }, saved, { lang: LANG });
 if (cfg.pins) { cfg.favs.push(...cfg.pins.map(path => ({ path, dir: true }))); delete cfg.pins; } // chuyển từ bản đầu
 const save = () => {
   cfg.tabs = tabs.map(t => t.path);
@@ -63,24 +63,26 @@ async function load(t, { pick, keep } = {}) {
   } catch (e) { error = String(e); }
   if (t.ticket !== ticket) return; // đã chuyển đi nơi khác trong lúc chờ
   Object.assign(t, { items, error, stamp });
+  if (t.path !== PC && !error) colCache.set(t.path, { items, at: Date.now() });
   const have = new Set(items.map(i => i.path));
   t.sel = new Set((pick || (keep ? [...t.sel] : [])).filter(p => have.has(p)));
   t.focus = pick?.find(p => have.has(p)) || (keep && have.has(t.focus) ? t.focus : null);
   t.anchor = t.focus;
   if (t !== T) return;
-  if (!keep) box.scrollTop = t.top;
   render();
+  if (!keep) { box.scrollTop = t.top; paint(); }
   if (pick) reveal(t.focus);
 }
-function go(path, { push = true, pick } = {}) {
+function go(path, { push = true, pick, top } = {}) {
   const t = T;
+  if (colsOn()) colTop.set(t.path, box.scrollTop);
   stopSearch();
   if (push && path !== t.path) {
     t.hist = t.hist.slice(0, t.hi + 1);
     t.hist.push(path);
     t.hi++;
   }
-  t.path = path; t.query = ''; $('q').value = ''; t.top = 0; t.items = []; t.error = null;
+  t.path = path; t.query = ''; $('q').value = ''; t.top = top ?? (cfg.view === 'cols' && colTop.get(path) || 0); t.items = []; t.error = null;
   chrome(); save();
   return load(t, { pick });
 }
@@ -96,7 +98,7 @@ function up() {
   const p = parent(T.path);
   if (p) go(p, { pick: [T.path] });
 }
-const refresh = (o = { keep: true }) => { kids.clear(); side(); return load(T, o); };
+const refresh = (o = { keep: true }) => { kids.clear(); colCache.clear(); side(); return load(T, o); };
 
 function addTab(path, show = true) {
   const t = newTab(path);
@@ -150,7 +152,7 @@ const clearSearch = () => { clearTimeout(qT); $('q').value = ''; if (T.query) { 
 
 /* ---------- Khung giao diện ---------- */
 function chrome() {
-  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${t === T ? ' on' : ''}" data-tab="${i}" title="${esc(t.path === PC ? base(PC) : t.path)}">${t.path === PC ? ic('pc') : FOLDER}<span class="t">${esc(label(t.path))}</span><button data-x="${i}" title="${_('Đóng tab (⌘W)')}">${ic('x')}</button></div>`).join('');
+  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab${t === T ? ' on' : ''}" data-tab="${i}"${t.path === PC ? '' : ` data-drop="${esc(t.path)}"`} title="${esc(t.path === PC ? base(PC) : t.path)}">${t.path === PC ? ic('pc') : FOLDER}<span class="t">${esc(label(t.path))}</span><button data-x="${i}" title="${_('Đóng tab (⌘W)')}">${ic('x')}</button></div>`).join('');
   document.title = label(T.path);
   const chain = [];
   for (let p = T.path; p; p = parent(p)) chain.unshift(p);
@@ -171,11 +173,10 @@ function tools() {
   const b = (n, off) => document.querySelectorAll(`[data-cmd="${n}"]`).forEach(x => { x.disabled = off; });
   const n = T.sel.size, pc = T.path === PC && !T.query;
   b('back', T.hi === 0); b('forward', T.hi >= T.hist.length - 1); b('up', T.path === PC);
-  b('cut', !n); b('copy', !n); b('trash', !n); b('rename', n !== 1); b('paste', !clip || pc || !!T.query);
+  b('cut', !n); b('copy', !n); b('trash', !n); b('rename', !n); b('paste', !clip || pc || !!T.query);
   document.querySelector('[data-menu="new"]').disabled = pc || !!T.query;
   b('v-details', false);
-  document.querySelector('[data-cmd="v-details"]').classList.toggle('on', cfg.view === 'details');
-  document.querySelector('[data-cmd="v-large"]').classList.toggle('on', cfg.view === 'large');
+  for (const v of ['details', 'large', 'cols']) document.querySelector(`[data-cmd="v-${v}"]`).classList.toggle('on', cfg.view === v);
   $('qx').hidden = !$('q').value;
   $('count').textContent = pc ? _('{0} ổ đĩa', vols.length) : busySearch ? _('Đang tìm… {0} kết quả', view.length) : T.query ? _('{0} kết quả', view.length) : _('{0} mục', view.length);
   const sel = view.filter(e => T.sel.has(e.path)), files = sel.filter(e => !e.is_dir);
@@ -184,11 +185,12 @@ function tools() {
 
 /* ---------- Danh sách (chỉ vẽ phần nhìn thấy) ---------- */
 const COLS = [['name', _('Tên'), ''], ['modified', _('Ngày sửa đổi'), ''], ['kind', _('Loại'), 'k'], ['size', _('Kích thước'), 'n']];
-function sortView() {
+const mode = () => T.query && cfg.view === 'cols' ? 'details' : cfg.view; // kết quả tìm kiếm luôn hiện dạng chi tiết
+function sorted(items) {
   const s = cfg.sort, d = cfg.asc ? 1 : -1, byName = (a, b) => coll.compare(a.name, b.name) || (a.name < b.name ? -1 : 1);
   const isDir = e => e.is_dir && !e.is_package;
-  if (s === 'kind') T.items.forEach(e => { e.kind = kindName(e); });
-  view = [...T.items].sort((a, b) => {
+  if (s === 'kind') items.forEach(e => { e.kind = kindName(e); });
+  return [...items].sort((a, b) => {
     if (isDir(a) !== isDir(b)) return isDir(a) ? -1 : 1;
     if (s === 'name') return d * byName(a, b);
     const r = s === 'kind' ? coll.compare(a.kind, b.kind) : (a[s] || 0) - (b[s] || 0);
@@ -196,12 +198,13 @@ function sortView() {
   });
 }
 function geo() {
-  if (cfg.view === 'details') return { cols: 1, w: 0, h: 32, x: 0 };
+  if (mode() === 'details') return { cols: 1, w: 0, h: 32, x: 0 };
+  if (mode() === 'cols') return { cols: 1, w: 0, h: 28, x: 0 };
   return { cols: Math.max(1, Math.floor((box.clientWidth - 20) / 116)), w: 116, h: 130, x: 10 };
 }
 const PREVIEW = /\.(jpe?g|png|gif|webp|heic|bmp|tiff?|svg|avif)$/i;
 function itemHtml(e, i, g) {
-  const cls = `it ${g.w ? 'cell' : 'row'}${T.sel.has(e.path) ? ' s' : ''}${T.focus === e.path ? ' f' : ''}${clip?.cut && clip.paths.includes(e.path) ? ' c' : ''}${e.hidden ? ' h' : ''}`;
+  const cls = `it ${g.w ? 'cell' : mode() === 'cols' ? 'crow' : 'row'}${T.sel.has(e.path) ? ' s' : ''}${T.focus === e.path ? ' f' : ''}${clip?.cut && clip.paths.includes(e.path) ? ' c' : ''}${e.hidden ? ' h' : ''}`;
   const pos = g.w ? `left:${g.x + (i % g.cols) * g.w}px;top:${Math.floor(i / g.cols) * g.h + 4}px` : `top:${i * g.h}px`;
   const name = renaming === e.path ? `<input id="ren" value="${esc(e.name)}" spellcheck="false">` : `<span class="t">${esc(e.name)}</span>`;
   const drop = e.is_dir && !e.is_package ? ` data-drop="${esc(e.path)}"` : '';
@@ -210,6 +213,7 @@ function itemHtml(e, i, g) {
     const img = !e.is_dir && PREVIEW.test(e.name) && e.size < 2e7;
     return `${head}<div class="ph">${img ? `<img src="${esc(convertFileSrc(e.path))}" data-ext loading="lazy" alt="">` : fileIcon(e)}</div>${name}</div>`;
   }
+  if (mode() === 'cols') return `${head}${fileIcon(e)}${name}${drop ? ic('chev') : ''}</div>`;
   const where = T.query ? `<small>${esc(parent(e.path))}</small>` : '';
   return `${head}<div class="nm">${fileIcon(e)}${name}${where}</div><div>${date(e.modified)}</div><div class="k">${esc(kindName(e))}</div><div class="n">${e.is_dir ? '' : size(e.size)}</div></div>`;
 }
@@ -221,12 +225,14 @@ function paint() {
   const a = Math.max(0, Math.floor(box.scrollTop / g.h) - 6), b = Math.ceil((box.scrollTop + box.clientHeight) / g.h) + 6;
   let h = '';
   for (let i = a * g.cols; i < Math.min(view.length, b * g.cols); i++) h += itemHtml(view[i], i, g);
+  holdSource();
   canvas.innerHTML = h;
 }
 function render() {
+  holdSource();
   const pc = T.path === PC && !T.query;
-  sortView();
-  $('head').hidden = pc || cfg.view !== 'details';
+  view = sorted(T.items);
+  $('head').hidden = pc || mode() !== 'details';
   $('head').innerHTML = COLS.map(([k, n, c]) => `<button data-sort="${k}" class="${c}">${n}${cfg.sort === k ? ic(cfg.asc ? 'up' : 'down') : ''}</button>`).join('');
   canvas.style.height = '';
   if (T.error) {
@@ -240,7 +246,7 @@ function render() {
   } else if (!view.length) {
     canvas.innerHTML = `<div class="empty"><p>${busySearch ? _('Đang tìm…') : T.query ? _('Không có kết quả cho “{0}”.', esc(T.query)) : _('Thư mục này trống.')}</p></div>`;
   } else paint();
-  tools();
+  tools(); columns();
 }
 // Chỉ đổi lớp CSS chứ không vẽ lại, nhờ vậy nhấp đúp và kéo thả không bị ngắt.
 function mark() {
@@ -248,7 +254,7 @@ function mark() {
     const p = view[n.dataset.i].path;
     n.classList.toggle('s', T.sel.has(p)); n.classList.toggle('f', T.focus === p);
   });
-  tools();
+  tools(); nextCol();
 }
 function reveal(p) {
   const i = view.findIndex(e => e.path === p);
@@ -261,9 +267,107 @@ function reveal(p) {
 let raf = 0;
 box.addEventListener('scroll', () => { if (!renaming && !raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); });
 new ResizeObserver(() => { if (T && !renaming) { paint(); if ($('path').hidden) chrome(); } }).observe(box);
+new ResizeObserver(() => { if (T && $('path').hidden) chrome(); }).observe($('addr'));
 canvas.addEventListener('error', e => { // ảnh hỏng thì quay về biểu tượng
   if (e.target.tagName === 'IMG') { const n = e.target.closest('.it'); if (n) e.target.parentNode.innerHTML = fileIcon(view[n.dataset.i]); }
 }, true);
+
+/* ---------- Dạng cột ----------
+   Thư mục hiện tại vẫn là #content như các dạng xem khác. Bên trái là các thư mục cha,
+   bên phải là nội dung thư mục (hoặc bản xem trước của file) đang chọn. */
+const body = $('body'), next = $('next'), CH = 28;
+const colCache = new Map(), colTop = new Map();
+let colKey = null, colT, colScroll, lastCol = null;
+const colsOn = () => !!T && mode() === 'cols' && T.path !== PC;
+async function colItems(p) {
+  const c = colCache.get(p);
+  if (c && Date.now() - c.at < 1500) return c.items;
+  const items = await invoke('list_dir', { path: p, hidden: cfg.hidden });
+  colCache.set(p, { items, at: Date.now() });
+  return items;
+}
+function paintCol(el) {
+  const a = Math.max(0, Math.floor(el.scrollTop / CH) - 6), b = Math.min(el.list.length, Math.ceil((el.scrollTop + el.clientHeight) / CH) + 6);
+  let h = '';
+  for (let i = a; i < b; i++) {
+    const e = el.list[i], dir = e.is_dir && !e.is_package;
+    h += `<div class="ci${e.path === el.chosen ? ' p' : ''}${e.hidden ? ' h' : ''}" style="top:${i * CH}px" draggable="true" data-p="${esc(e.path)}"${dir ? ` data-dir data-drop="${esc(e.path)}"` : ''} title="${esc(e.name)}">${fileIcon(e)}<span class="t">${esc(e.name)}</span>${dir ? ic('chev') : ''}</div>`;
+  }
+  el.firstChild.innerHTML = h;
+}
+function fillCol(el, dir, items, chosen) {
+  const same = el.folder === dir, top = same ? el.scrollTop : colTop.get(dir);
+  Object.assign(el, { folder: dir, chosen, list: sorted(items) });
+  el.dataset.drop = dir;
+  el.innerHTML = `<div style="height:${el.list.length * CH + 40}px"></div>`;
+  const y = el.list.findIndex(e => e.path === chosen) * CH;
+  el.scrollTop = top ?? 0;
+  if (!same && y >= 0 && (y < el.scrollTop || y + CH > el.scrollTop + el.clientHeight)) el.scrollTop = y - el.clientHeight / 2;
+  if (!el.list.length) el.innerHTML = `<div><p class="note">${_('Thư mục này trống.')}</p></div>`; else paintCol(el);
+}
+function columns() {
+  const on = colsOn(), anc = $('anc');
+  body.classList.toggle('cols', on);
+  if (!on) { anc.innerHTML = next.innerHTML = ''; anc.key = colKey = next.folder = null; return; }
+  // Bắt đầu từ ổ đĩa chứa thư mục này, không phải lúc nào cũng từ "/".
+  const root = vols.map(v => v.path).filter(v => T.path === v || T.path.startsWith(v === '/' ? v : v + '/')).sort((a, b) => b.length - a.length)[0] || '/';
+  const chain = [];
+  for (let p = T.path; p !== root && parent(p) !== PC; p = parent(p)) chain.unshift([parent(p), p]);
+  const key = root + '\n' + T.path;
+  if (anc.key !== key) {
+    anc.key = key;
+    anc.innerHTML = chain.map(() => '<div class="col"></div><div class="grip"></div>').join('');
+    // Chờ một nhịp rồi mới cuộn, để cú nhấp thứ hai của nhấp đúp không rơi vào chỗ khác.
+    clearTimeout(colScroll);
+    colScroll = setTimeout(() => body.scrollTo({ left: 1e6, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }), 320);
+  }
+  chain.forEach(([d, child], i) => {
+    const el = anc.children[i * 2], c = colCache.get(d);
+    if (c) fillCol(el, d, c.items, child);
+    colItems(d).then(items => { if (el.isConnected && !(c && c.items === items)) fillCol(el, d, items, child); }, () => { el.innerHTML = '<div></div>'; el.list = []; });
+  });
+  nextCol(true);
+}
+function nextCol(force) {
+  if (!colsOn()) return;
+  const key = T.sel.size === 1 ? [...T.sel][0] : null;
+  if (!force && key === colKey) return;
+  colKey = key;
+  clearTimeout(colT);
+  colT = setTimeout(async () => {
+    const e = view.find(x => x.path === key), clear = h => { next.innerHTML = h; next.folder = null; next.list = []; delete next.dataset.drop; };
+    if (!e) return clear('');
+    if (e.is_dir && !e.is_package) {
+      try {
+        const items = await colItems(key);
+        if (colKey === key && colsOn()) fillCol(next, key, items, null);
+      } catch (err) {
+        if (colKey === key && colsOn()) clear(`<p class="note">${esc(String(err).replace(/^\[quyen\] /, ''))}</p>`);
+      }
+      return;
+    }
+    const img = PREVIEW.test(e.name) && e.size < 1e8;
+    clear(`<div class="card"><div class="ph">${img ? `<img src="${esc(convertFileSrc(e.path))}" alt="">` : fileIcon(e)}</div><b>${esc(e.name)}</b><span>${esc(kindName(e))}${e.is_dir ? '' : ' · ' + size(e.size)}</span><span>${date(e.modified)}</span><div><button class="btn" data-ql="${esc(e.path)}">${_('Xem nhanh')}</button><button class="btn p" data-op="${esc(e.path)}">${_('Mở')}</button></div></div>`);
+    const pic = next.querySelector('img');
+    if (pic) pic.onerror = () => { pic.parentNode.innerHTML = fileIcon(e); };
+  }, force ? 0 : 70);
+}
+body.addEventListener('scroll', ev => { if (ev.target.classList?.contains('col') && ev.target.list?.length) requestAnimationFrame(() => { if (ev.target.list.length) paintCol(ev.target); }); }, true);
+body.addEventListener('mousedown', ev => { // kéo vạch để đổi độ rộng cột
+  if (!ev.target.classList.contains('grip')) return;
+  ev.preventDefault();
+  const n = [...body.querySelectorAll('.grip')].indexOf(ev.target) + 1, x = ev.clientX, w = cfg.colw;
+  const mv = m => { cfg.colw = Math.round(Math.max(150, Math.min(520, w + (m.clientX - x) / n))); body.style.setProperty('--colw', cfg.colw + 'px'); };
+  addEventListener('mousemove', mv);
+  addEventListener('mouseup', () => { removeEventListener('mousemove', mv); save(); }, { once: true });
+});
+addEventListener('dblclick', ev => { // cú nhấp đầu đã đổi cột nên phải nhớ mục được nhấp
+  if (!lastCol || Date.now() - lastCol.t > 600) return;
+  ev.stopPropagation();
+  const { p, dir } = lastCol; lastCol = null;
+  if (dir) go(p); else attempt('open_path', { path: p });
+}, true);
+const enterCol = p => go(p).then(() => { if (T.path === p && !T.sel.size) select(0); });
 
 /* ---------- Chọn ---------- */
 const selected = () => view.filter(e => T.sel.has(e.path));
@@ -356,7 +460,7 @@ async function transfer(paths, dest, mv) {
   const o = await attempt('transfer', { id, paths, dest, mv, policy });
   clearTimeout(show); card.remove();
   if (!o) return;
-  if (mv) for (const p of paths) { const to = (dest === '/' ? '' : dest) + '/' + base(p); if (p !== to && o.created.includes(to)) followFavs(p, to); }
+  if (mv) for (const p of paths) { const to = (dest === '/' ? '' : dest) + '/' + base(p); if (p !== to && o.created.includes(to)) followFavs([p, to]); }
   if (o.errors.length) toast(o.errors.slice(0, 4).join('\n') + (o.errors.length > 4 ? '\n' + _('…và {0} lỗi khác', o.errors.length - 4) : ''));
   else if (o.cancelled) toast(_('Đã hủy. Những mục đã xong vẫn được giữ lại.'));
   await refresh(T.path === dest && !T.query && o.created.length ? { keep: true, pick: o.created } : undefined);
@@ -388,6 +492,7 @@ async function create(folder) {
   rename();
 }
 function rename() {
+  if (T.sel.size > 1) return renameMany();
   const e = selected()[0];
   if (!e || T.sel.size !== 1) return;
   reveal(e.path);
@@ -404,7 +509,7 @@ function rename() {
     const v = n.value.trim();
     if (!ok || !v || v === e.name) { paint(); box.focus(); return; }
     const p = await attempt('rename', { path: e.path, name: v });
-    if (p) followFavs(e.path, p);
+    if (p) followFavs([e.path, p]);
     if (p && T.query) { Object.assign(e, { path: p, name: v }); T.sel = new Set([p]); T.focus = p; render(); }
     else if (p) await refresh({ pick: [p] });
     else paint();
@@ -417,6 +522,66 @@ function rename() {
     if (k.key === 'Enter') end(true); else if (k.key === 'Escape') end(false);
   });
 }
+// Tính tên mới cho từng mục; phần mở rộng luôn được giữ nguyên.
+function newNames(es, o) {
+  const esc4 = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const find = o.find ? new RegExp(esc4(o.find.normalize('NFC')), o.cs ? 'gu' : 'giu') : null;
+  return es.map((e, i) => {
+    const dot = e.is_dir && !e.is_package ? -1 : e.name.lastIndexOf('.');
+    const stem = dot > 0 ? e.name.slice(0, dot) : e.name, ext = dot > 0 ? e.name.slice(dot) : '';
+    if (o.mode === 'number') return `${o.base}${o.base ? ' ' : ''}${String(o.start + i).padStart(o.pad, '0')}${ext}`;
+    if (o.mode === 'add') return (o.before + stem + o.after) + ext;
+    if (!find) return e.name;
+    const s = stem.normalize('NFC'), t = s.replace(find, () => o.to);
+    return t === s ? e.name : t + ext;
+  });
+}
+async function renameMany() {
+  const es = selected(), low = x => x.normalize('NFC').toLowerCase();
+  const o = { mode: 'replace', find: '', to: '', cs: false, before: '', after: '', base: _('Ảnh'), start: 1, pad: String(es.length).length };
+  const inp = (k, label, type = 'text') => `<label><span>${label}</span><input data-o="${k}" type="${type}" value="${esc(o[k])}" spellcheck="false" autocomplete="off"${type === 'number' ? ' min="0" max="999999"' : ''}></label>`;
+  let names = [];
+  const ok = await dialog(_('Đổi tên {0} mục', es.length), `<div class="segs">${[['replace', _('Thay chữ')], ['add', _('Thêm chữ')], ['number', _('Đánh số')]].map(([k, n]) => `<button data-mode="${k}">${n}</button>`).join('')}</div>
+    <div class="flds" data-f="replace">${inp('find', _('Tìm'))}${inp('to', _('Thay bằng'))}<label class="ck"><input type="checkbox" data-o="cs">${_('Phân biệt chữ hoa, chữ thường')}</label></div>
+    <div class="flds" data-f="add">${inp('before', _('Thêm vào đầu'))}${inp('after', _('Thêm vào cuối'))}</div>
+    <div class="flds" data-f="number">${inp('base', _('Tên chung'))}${inp('start', _('Bắt đầu từ'), 'number')}${inp('pad', _('Số chữ số'), 'number')}</div>
+    <div class="prev"></div><p class="why"></p>`, [['', _('Hủy')], ['ok', _('Đổi tên'), 1]], v => {
+    const btn = v.querySelector('[data-k="ok"]');
+    const draw = () => {
+      v.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === o.mode));
+      v.querySelectorAll('[data-f]').forEach(f => { f.hidden = f.dataset.f !== o.mode; });
+      names = newNames(es, o);
+      const mine = new Set(es.map(e => e.path)), used = new Map();
+      // Tên của các mục không tham gia đổi, trong cùng thư mục.
+      for (const x of T.items) if (!mine.has(x.path)) used.set(parent(x.path) + '/' + low(x.name), 1);
+      es.forEach((e, i) => { const k = parent(e.path) + '/' + low(names[i]); used.set(k, (used.get(k) || 0) + 1); });
+      let dup = 0, bad = 0, n = 0;
+      const rows = es.map((e, i) => {
+        const d = used.get(parent(e.path) + '/' + low(names[i])) > 1, b = !names[i].trim() || names[i].includes('/') || new TextEncoder().encode(names[i]).length > 255, ch = names[i] !== e.name;
+        dup += d; bad += b; n += ch;
+        return `<div class="${d || b ? 'bad' : ch ? 'ch' : ''}"><span>${esc(e.name)}</span>${ic('forward')}<span>${esc(names[i])}</span></div>`;
+      });
+      v.querySelector('.prev').innerHTML = rows.slice(0, 200).join('') + (rows.length > 200 ? `<div>${_('…và {0} mục khác', rows.length - 200)}</div>` : '');
+      v.querySelector('.why').textContent = bad ? _('Có tên không hợp lệ: để trống, quá dài hoặc chứa dấu /') : dup ? _('Có tên bị trùng, hãy đổi lại.') : _('{0} mục sẽ được đổi tên.', n);
+      btn.disabled = !!(dup || bad || !n);
+    };
+    v.addEventListener('input', e => {
+      const k = e.target.dataset.o;
+      if (!k) return;
+      o[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Math.max(0, Math.min(k === 'pad' ? 9 : 999999, parseInt(e.target.value, 10) || 0)) : e.target.value;
+      draw();
+    });
+    const focus = () => { const i = v.querySelector(`[data-f="${o.mode}"] input`); i.focus(); i.select(); };
+    v.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { o.mode = b.dataset.mode; draw(); focus(); } });
+    v.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.o && !e.isComposing && e.keyCode !== 229 && !btn.disabled) { e.preventDefault(); btn.click(); } });
+    draw(); focus();
+  });
+  if (ok !== 'ok') return;
+  const done = await attempt('rename_many', { items: es.map((e, i) => [e.path, names[i]]) });
+  if (!done) return refresh();
+  followFavs(...es.map((e, i) => [e.path, done[i]]));
+  if (T.query) { es.forEach((e, i) => Object.assign(e, { path: done[i], name: names[i] })); T.sel = new Set(done); T.focus = done[0]; render(); side(); } else await refresh({ pick: done });
+}
 async function props(e) {
   const paths = e ? [e.path] : [...T.sel];
   const one = paths.length === 1 ? (e || selected()[0]) : null;
@@ -424,7 +589,7 @@ async function props(e) {
   const r = await attempt('total_size', { paths });
   if (r && $('psz')) $('psz').textContent = `${size(r.bytes)} (${r.bytes.toLocaleString(LOC)} bytes)` + (!one || one.is_dir ? ' · ' + _('{0} mục', r.count.toLocaleString(LOC)) : '');
 }
-function dialog(title, body, btns) {
+function dialog(title, body, btns, init) {
   return new Promise(res => {
     const v = document.createElement('div');
     v.className = 'veil';
@@ -433,7 +598,7 @@ function dialog(title, body, btns) {
     v.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) end(b.dataset.k); else if (e.target === v) end(null); });
     v.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') end(null); });
     document.body.append(v);
-    v.querySelector('.p').focus();
+    if (init) init(v); else v.querySelector('.p').focus();
   });
 }
 
@@ -444,7 +609,7 @@ const toggleHidden = () => { cfg.hidden = !cfg.hidden; save(); refresh(); };
 const CMD = {
   back: () => step(-1), forward: () => step(1), up, refresh: () => refresh(),
   cut: () => setClip(true), copy: () => setClip(false), paste: () => paste(), rename, trash,
-  'v-details': () => setView('details'), 'v-large': () => setView('large'),
+  'v-details': () => setView('details'), 'v-large': () => setView('large'), 'v-cols': () => setView('cols'),
 };
 let menuEl = null;
 const closeMenu = () => { menuEl?.remove(); menuEl = null; };
@@ -462,7 +627,7 @@ function menu(x, y, items) {
 }
 const sortItems = () => [...COLS.map(([k, n]) => [cfg.sort === k ? 'check' : '', n, () => { if (cfg.sort !== k) setSort(k); }]), null,
   [cfg.asc ? 'check' : '', _('Tăng dần'), () => { cfg.asc = true; save(); render(); }], [cfg.asc ? '' : 'check', _('Giảm dần'), () => { cfg.asc = false; save(); render(); }]];
-const viewItems = () => [[cfg.view === 'details' ? 'check' : '', _('Chi tiết'), () => setView('details')], [cfg.view === 'large' ? 'check' : '', _('Biểu tượng lớn'), () => setView('large')], null,
+const viewItems = () => [...[['large', _('Biểu tượng lớn'), '⌘1'], ['details', _('Chi tiết'), '⌘2'], ['cols', _('Cột'), '⌘3']].map(([v, n, k]) => [cfg.view === v ? 'check' : '', n, () => setView(v), k]), null,
   [cfg.hidden ? 'check' : '', _('Hiện file ẩn'), toggleHidden, '⇧⌘.'], null,
   ['', LANG === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt', () => { cfg.lang = LANG === 'vi' ? 'en' : 'vi'; save(); location.reload(); }]];
 const newItems = () => [['folder', _('Thư mục'), () => create(true), '⇧⌘N'], ['documents', _('File văn bản'), () => create(false)]];
@@ -485,9 +650,12 @@ function star() {
   b.title = (on ? _('Bỏ khỏi Yêu thích') : _('Thêm thư mục này vào Yêu thích')) + ' (⌘D)';
 }
 // Đổi tên hoặc di chuyển trong app thì mục yêu thích đi theo, kể cả khi thư mục cha bị đổi.
-function followFavs(from, to) {
+function followFavs(...pairs) {
   let hit = false;
-  for (const f of cfg.favs) if (f.path === from || f.path.startsWith(from + '/')) { f.path = to + f.path.slice(from.length); hit = true; }
+  for (const f of cfg.favs) {
+    const m = pairs.find(([from]) => f.path === from || f.path.startsWith(from + '/'));
+    if (m) { f.path = m[1] + f.path.slice(m[0].length); hit = true; }
+  }
   if (hit) save();
 }
 const favItem = es => es.length === 1 && isFav(es[0].path)
@@ -506,7 +674,7 @@ function itemMenu(x, y) {
     null,
     ['cut', _('Cắt'), CMD.cut, '⌘X'], ['copy', _('Sao chép'), CMD.copy, '⌘C'],
     dir && !e.is_package && clip && ['paste', _('Dán vào thư mục này'), () => paste(e.path)],
-    one && ['rename', _('Đổi tên'), rename, 'F2'], ['trash', _('Đưa vào Thùng rác'), trash, 'Del'],
+    ['rename', one ? _('Đổi tên') : _('Đổi tên {0} mục…', es.length), rename, 'F2'], ['trash', _('Đưa vào Thùng rác'), trash, 'Del'],
     null,
     ['link', _('Chép đường dẫn'), () => copyPath(es.map(i => i.path)), '⇧⌘C'],
     dir && ['term', _('Mở Terminal tại đây'), () => attempt('terminal', { dir: e.path })],
@@ -533,6 +701,12 @@ addEventListener('contextmenu', ev => {
     const p = s.dataset.go;
     return menu(ev.clientX, ev.clientY, [['plus', _('Mở trong tab mới'), () => addTab(p)], favItem([{ path: p, dir: true }]), ['term', _('Mở Terminal tại đây'), () => attempt('terminal', { dir: p })], ['link', _('Chép đường dẫn'), () => copyPath([p])]]);
   }
+  const col = ev.target.closest('.col');
+  if (col) {
+    const p = ev.target.closest('.ci')?.dataset.p, { clientX: x, clientY: y } = ev;
+    if (col.folder) go(col.folder, { pick: p ? [p] : undefined, top: col.scrollTop }).then(() => p ? T.sel.size && itemMenu(x, y) : bgMenu(x, y));
+    return;
+  }
   if (!ev.target.closest('#content') || (T.path === PC && !T.query)) return;
   if (ev.target.closest('.it')) itemMenu(ev.clientX, ev.clientY);
   else if (!T.query && !T.error) bgMenu(ev.clientX, ev.clientY);
@@ -549,6 +723,16 @@ addEventListener('click', ev => {
   if (rightClick || ev.button) return;
   const q = s => ev.target.closest(s);
   let n;
+  if ((n = q('[data-ql]'))) return attempt('quick_look', { path: n.dataset.ql });
+  if ((n = q('[data-op]'))) return attempt('open_path', { path: n.dataset.op });
+  if ((n = q('.col'))) {
+    if (!n.folder) return;
+    const c = q('.ci'), p = c?.dataset.p, dir = !!c && 'dir' in c.dataset;
+    if (ev.metaKey && dir) return addTab(p, false);
+    lastCol = c ? { p, dir, t: Date.now() } : null;
+    go(n.folder, { pick: p ? [p] : undefined, top: n.scrollTop });
+    return box.focus();
+  }
   if ((n = q('[data-x]'))) return closeTab(tabs[n.dataset.x]);
   if ((n = q('[data-tab]'))) return tabs[n.dataset.tab] !== T && showTab(tabs[n.dataset.tab]);
   if ((n = q('[data-tw]'))) return toggleTree(n.dataset.tw);
@@ -618,13 +802,46 @@ $('split').addEventListener('mousedown', e => {
 });
 
 /* ---------- Kéo thả ---------- */
-box.addEventListener('dragstart', ev => {
-  const n = ev.target.closest?.('.it');
+let dragItems = [], dragSrc = null, spring = null, springT, sprung = null;
+body.addEventListener('dragstart', ev => {
+  const n = ev.target.closest?.('.it,.ci');
   if (!n) return;
-  dragging = [...T.sel];
+  dragItems = n.matches('.ci') ? [{ path: n.dataset.p, dir: 'dir' in n.dataset }] : selected().map(favOf);
+  dragging = dragItems.map(f => f.path);
+  dragSrc = n;
   ev.dataTransfer.effectAllowed = 'copyMove';
   ev.dataTransfer.setData('text/plain', dragging.join('\n'));
 });
+// Phần tử đang kéo phải còn trong trang thì trình duyệt mới báo khi kéo xong, kể cả khi danh sách đã vẽ lại.
+function holdSource() { if (dragging && dragSrc && dragSrc.parentNode !== $('hold')) $('hold').append(dragSrc); }
+function endDrag() { heat(null); clearTimeout(springT); spring = springAt = null; dragging = favDrag = dragSrc = null; $('hold').innerHTML = ''; }
+// Giữ file trên thư mục hoặc tab một lúc thì mở ra để thả sâu hơn.
+let dragXY = [0, 0], springAt = null; // chỗ vừa mở; phải nhích chuột mới mở tiếp, tránh mở liền nhiều cấp
+function springOn(n, ev) {
+  dragXY = [ev.clientX, ev.clientY];
+  if (springAt && Math.hypot(ev.clientX - springAt[0], ev.clientY - springAt[1]) < 14) return;
+  springAt = null;
+  const key = n?.dataset.tab !== undefined ? 'tab' + n.dataset.tab : n && n !== box && !n.matches('.col') ? n.dataset.drop : null;
+  if (key === spring) return;
+  clearTimeout(springT); spring = key;
+  if (!key || !dragging) return;
+  const tab = n.dataset.tab !== undefined ? tabs[n.dataset.tab] : null, path = n.dataset.drop;
+  if (tab ? tab === T : path === T.path) return;
+  springT = setTimeout(() => {
+    if (!dragging) return;
+    springAt = dragXY; spring = null;
+    sprung ||= { t: T, path: T.path, hist: [...T.hist], hi: T.hi };
+    holdSource(); heat(null);
+    if (tab) showTab(tab); else go(path);
+  }, 800);
+}
+// Hủy kéo giữa chừng thì quay về nơi bắt đầu.
+function springBack(paths) {
+  const s = sprung; sprung = null;
+  if (!s) return;
+  if (T !== s.t) showTab(s.t);
+  if (T.path !== s.path) { T.hist = s.hist; T.hi = s.hi; go(s.path, { push: false, pick: paths }); }
+}
 let favDrag = null; // vị trí mục yêu thích đang được kéo để sắp lại
 $('side').addEventListener('dragstart', ev => {
   const n = ev.target.closest?.('[data-fi]');
@@ -640,26 +857,30 @@ const dropAt = ev => {
   if (!dragging) return null;
   const n = ev.target.closest('[data-drop]');
   if (n && n.dataset.drop !== PC && !dragging.includes(n.dataset.drop)) return n;
+  // Vùng trống của thư mục đang mở cũng nhận file, nếu file đến từ nơi khác.
+  if (!n && ev.target.closest('#content') && T.path !== PC && !T.query && !T.error && parent(dragging[0]) !== T.path) return box;
   return ev.target.closest('[data-favs]'); // thả vào vùng Yêu thích là thêm lối tắt, không di chuyển file
 };
 addEventListener('dragover', ev => {
   const n = dropAt(ev);
-  heat(n);
+  heat(n); springOn(n, ev);
   if (n) { ev.preventDefault(); ev.dataTransfer.dropEffect = ev.altKey && favDrag === null ? 'copy' : 'move'; }
 });
 addEventListener('drop', ev => {
   ev.preventDefault();
-  const n = dropAt(ev), paths = dragging, from = favDrag;
-  heat(null); dragging = favDrag = null;
+  const n = dropAt(ev), paths = dragging, items = dragItems, from = favDrag, dest = n === box ? T.path : n?.dataset.drop;
+  endDrag();
+  if (n) sprung = null; else springBack(paths);
   if (n && from !== null) {
     const [f] = cfg.favs.splice(from, 1);
     cfg.favs.splice(n.dataset.fi === undefined ? cfg.favs.length : +n.dataset.fi, 0, f);
     return favDone();
   }
-  if (n && n.dataset.drop === undefined) return addFavs(view.filter(e => paths.includes(e.path)).map(favOf));
-  if (n) transfer(paths, n.dataset.drop, !ev.altKey);
+  if (n && dest === undefined) return addFavs(items);
+  if (n) transfer(paths, dest, !ev.altKey);
 });
-addEventListener('dragend', () => { heat(null); dragging = favDrag = null; });
+addEventListener('dragend', () => { const p = dragging; endDrag(); springBack(p); });
+addEventListener('mousemove', ev => { if ((dragging || favDrag !== null) && !ev.buttons) { const p = dragging; endDrag(); springBack(p); } }); // phòng khi mất sự kiện dragend
 
 /* ---------- Bàn phím ---------- */
 const tabBy = d => showTab(tabs[(tabs.indexOf(T) + d + tabs.length) % tabs.length]);
@@ -678,6 +899,7 @@ addEventListener('keydown', e => {
   if (mod && c === 'KeyL' || alt && c === 'KeyD' || k === 'F4') return hit(editPath);
   if (mod && c === 'KeyR' || k === 'F5') return hit(CMD.refresh);
   if (inInput) return;
+  if (mod && !sh && !alt && /^Digit[123]$/.test(c)) return hit(() => setView(['large', 'details', 'cols'][c[5] - 1]));
   if (mod && c === 'KeyD') return hit(toggleFav);
   if ((alt || mod) && k === 'ArrowUp') return hit(up);
   if (alt && k === 'ArrowLeft' || mod && c === 'BracketLeft') return hit(CMD.back);
@@ -696,6 +918,8 @@ addEventListener('keydown', e => {
   if (e.target.closest('button')) return; // để Enter và Space bấm nút như thường
   if (k === 'Enter' || mod && k === 'ArrowDown') return hit(() => T.sel.size && openItems(selected()));
   if (k === ' ' && !typed) return hit(() => T.sel.size && attempt('quick_look', { path: selected()[0].path }));
+  if (colsOn() && !sh && k === 'ArrowLeft') return hit(() => { if (parent(T.path) !== PC) up(); });
+  if (colsOn() && !sh && k === 'ArrowRight') return hit(() => { const e = selected()[0]; if (T.sel.size === 1 && e.is_dir && !e.is_package) enterCol(e.path); });
   if (!view.length) return;
   const g = geo(), i = view.findIndex(x => x.path === T.focus), page = Math.max(1, Math.floor(box.clientHeight / g.h) - 1) * g.cols;
   const to = { ArrowDown: i + g.cols, ArrowUp: i - g.cols, ArrowRight: g.w ? i + 1 : null, ArrowLeft: g.w ? i - 1 : null, Home: 0, End: view.length - 1, PageDown: i + page, PageUp: i - page }[k];
@@ -726,7 +950,7 @@ setInterval(poll, 2000);
   for (const b of document.querySelectorAll('[data-cmd]')) b.innerHTML = ic(b.dataset.cmd.replace('v-', ''));
   for (const [k, i, n] of [['new', 'plus', _('Mới')], ['sort', 'sort', _('Sắp xếp')], ['view', 'large', _('Xem')]]) document.querySelector(`[data-menu="${k}"]`).innerHTML = ic(i) + n + ic('down');
   $('newtab').innerHTML = ic('plus'); $('star').innerHTML = ic('star'); $('sico').innerHTML = ic('search'); $('qx').innerHTML = ic('x');
-  $('side').style.width = cfg.side + 'px';
+  $('side').style.width = cfg.side + 'px'; body.style.setProperty('--colw', cfg.colw + 'px');
   document.documentElement.lang = LANG;
   for (const a of ['title', 'placeholder', 'aria-label']) document.querySelectorAll(`[${a}]`).forEach(n => n.setAttribute(a, _(n.getAttribute(a))));
   await invoke('set_lang', { en: LANG === 'en' });
